@@ -1,0 +1,338 @@
+{
+const { birds, sites, zones, other } = window.DATA, SC = window.SCENES;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const ORG = { RSPB: ['RSPB', '#1b4fd0'], WT: ['Wildlife Trusts', '#7a1fa8'], WWT: ['Wetland Trust (WWT)', '#d3145a'], LNR: ['Local Nature Reserves', '#0b7a3b'] };
+const reserves = window.RESERVES.map(([id, name, org, zone, lat, lon, x, y, total, seen, trust, lnr]) => ({ lnr: !!lnr, id, name, org, zone, lat, lon, x, y, total, trust, reserve: true, seen: seen ? seen.split(' ').map(p => p.split(':').map(Number)) : [] }));
+const by = list => Object.fromEntries(list.map(x => [x.id, x]));
+const B = by(birds), S = { ...by(reserves), ...by(sites) }, Z = by(zones);
+const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const UK = { x: -20, y: -10, w: 720, h: 1240 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const st = { region: '', month: new Date().getMonth() + 1, off: {}, hab: 'wood', spot: '', q: '', bird: null, site: null, home: null, near: false };
+let view = { ...UK }, listTop = 0;
+// The website copy (html data-gps) may read the device's position. Pages inside Claude may not.
+const GPS = 'gps' in document.documentElement.dataset && 'geolocation' in navigator;
+
+const HERE = 'Your location';
+try { const s = JSON.parse(localStorage.getItem('birdfinder') || '{}'); if (Z[s.region]) st.region = s.region; if (s.home && Z[s.home.zone] && isFinite(s.home.x) && isFinite(s.home.y)) { st.home = s.home; st.region = s.home.zone; st.near = true; $('near').value = s.home.gps ? HERE : s.home.name; } } catch {}
+const save = () => { try { localStorage.setItem('birdfinder', JSON.stringify({ region: st.region, home: st.home })); } catch {} };
+$('region').innerHTML = '<option value="">All of the UK</option>' + zones.map(z => `<option value="${z.id}">${z.name}</option>`).join('');
+$('month').innerHTML = '<option value="0">Any month</option>' + MON.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+
+const inMonth = b => !st.month || b.months.includes(st.month);
+const matches = () => {
+  const q = st.q.trim().toLowerCase();
+  if (q) return birds.filter(b => (b.name + ' ' + b.latin).toLowerCase().includes(q));
+  return birds.filter(b => inMonth(b) && (!st.region || b.zones[st.region]) && (!st.hab || b.spots.some(s => st.spot ? s === `${st.hab}.${st.spot}` : s.startsWith(st.hab + '.'))))
+    .sort((a, b) => (st.region ? b.zones[st.region] - a.zones[st.region] : 0) || a.name.localeCompare(b.name));
+};
+const size = c => c < 12 ? 'smaller than a robin' : c < 17 ? 'about robin-sized' : c < 23 ? 'between a robin and a blackbird' : c < 29 ? 'about blackbird-sized' : c < 38 ? 'between a blackbird and a woodpigeon' : c < 46 ? 'about woodpigeon-sized' : 'bigger than a woodpigeon';
+const pic = b => `<span class="pic" aria-hidden="true" style="background-position:${-84 * (b.thumb % 10)}px ${-84 * Math.floor(b.thumb / 10)}px"></span>`;
+const spotName = s => { const [h, k] = s.split('.'); return SC[h].spots[k][2]; };
+const card = b => `<li><a href="#${b.id}">${pic(b)}<span><b>${esc(b.name)}</b><small>${b.spots.filter(s => !st.hab || s.startsWith(st.hab)).concat(b.spots).filter((s, i, a) => a.indexOf(s) === i).slice(0, 2).map(spotName).join(', ')}</small>${st.region && b.zones[st.region] === 1 ? '<small>Scarce or local here</small>' : ''}${st.q && !inMonth(b) ? `<small>Hard to find in ${MON[st.month - 1]}</small>` : ''}</span></a></li>`;
+const orgName = s => s.org === 'WT' ? s.trust || 'Wildlife Trust reserve' : { RSPB: 'RSPB reserve', WWT: 'WWT wetland centre', LNR: 'Local Nature Reserve' }[s.org];
+const shown = s => !st.off[s.org] || (s.lnr && !st.off.LNR);
+const what = s => s.reserve ? orgName(s) + (s.lnr ? ', also a Local Nature Reserve' : '') : s.what + (s.org ? ' (' + { RSPB: 'RSPB', WT: 'Wildlife Trust', WWT: 'WWT' }[s.org] + ')' : '');
+const miles = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / 1.609;
+const mi = d => d < 1.5 ? 'about a mile' : `about ${Math.round(d)} miles`;
+const place = s => `<li><a href="#at-${s.id}"><b>${esc(s.name)}</b><small class="soft">${esc(what(s))}${st.home ? `, ${mi(miles(s, st.home))} from you` : ''}</small></a></li>`;
+const nearest = () => [...sites, ...reserves].filter(shown).map(s => [miles(s, st.home), s]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(o => o[1]);
+const scene = (h, on, live) => `<div class="scene"><svg viewBox="0 0 480 300" aria-hidden="true">${SC[h].art}</svg>${Object.entries(SC[h].spots).filter(([k]) => live || on.includes(k)).map(([k, [x, y, l]]) => {
+  const at = `style="left:${x / 4.8}%;top:${y / 3}%"`;
+  return live ? `<button class="spot" data-spot="${k}" ${at} aria-pressed="${on.includes(k)}"><span>${l}</span></button>` : `<div class="spot here" ${at}><span>${l}</span></div>`;
+}).join('')}</div>`;
+
+function drawList() {
+  const L = matches(), q = st.q.trim().toLowerCase();
+  const all = [...sites, ...reserves], P = q ? all.filter(s => (s.name + ' ' + what(s)).toLowerCase().includes(q)).slice(0, 40) : st.region ? sites.filter(s => s.zone === st.region) : [];
+  const more = !q && st.region ? ['RSPB', 'WWT', 'WT', 'LNR'].map(o => [o, reserves.filter(s => s.zone === st.region && s.org === o)]).filter(([, l]) => l.length) : [];
+  const where = [q ? `“${esc(st.q.trim())}”` : '', !q && st.region ? Z[st.region].name : '', !q && st.month ? MON[st.month - 1] : ''].filter(Boolean).join(', ');
+  const tabs = [['', 'All habitats'], ...Object.entries(SC).map(([k, v]) => [k, v.name])];
+  $('pane').innerHTML = (!q && st.near ? `<div class="wide"><h3>Nearest to ${esc(st.home.name)}</h3><ul class="places">${nearest().map(place).join('')}</ul></div>` : '') + (q ? '' : `<div class="tabs" role="group" aria-label="Habitat">${tabs.map(([k, n]) => `<button data-hab="${k}" aria-pressed="${st.hab === k}">${n}</button>`).join('')}</div>` + (st.hab ? scene(st.hab, st.spot ? [st.spot] : [], true) : '')) +
+    `<div class="count"><h2>${L.length} ${L.length === 1 ? 'bird' : 'birds'}${st.spot && !q ? ': ' + SC[st.hab].spots[st.spot][2].toLowerCase() : ''}</h2><span class="soft">${where}</span></div>` +
+    (L.length ? `<ul class="list">${L.map(card).join('')}</ul>` : `<p>${P.length ? 'No bird has that name, but these places match.' : 'Nothing matches. Try any month, another part of the scene, or all of the UK.'}</p>`) +
+    (P.length ? `<div class="wide"><h3>${q ? 'Places' : 'Places to go in ' + Z[st.region].name}</h3><ul class="places">${P.map(place).join('')}</ul></div>` : '') +
+    more.map(([o, l]) => `<details class="cal"${l.length < 13 ? ' open' : ''}><summary>${o === 'LNR' ? 'Local Nature Reserves' : o === 'WT' ? 'Wildlife Trust reserves' : o === 'RSPB' ? 'More RSPB reserves' : 'More WWT wetland centres'} (${l.length})</summary><ul class="places">${l.sort((a, b) => a.name.localeCompare(b.name)).map(place).join('')}</ul></details>`).join('');
+}
+
+const back = '<div><a class="btn" href="#birds" style="display:inline-flex;align-items:center;text-decoration:none">Back to the list</a></div>';
+// Life size: photo.wide is how many cm of real life the photo is across, so width in px = wide * px per cm.
+let ppc = innerWidth < 600 && matchMedia('(pointer: coarse)').matches ? 60 : 38, set = false;
+try { const v = +localStorage.getItem('birdfinder-cm'); if (v > 15 && v < 160) { ppc = v; set = true; } } catch {}
+const lifeHTML = b => `<div class="wide"><h3>Life size</h3><div class="life" id="life" tabindex="0" role="group" aria-label="${esc(b.name)} at life size. Scroll to see more."><img src="photos/${b.id}.jpg" alt="${esc(b.name)}" draggable="false"></div>
+  <div class="rule" id="rule"></div><p class="soft" id="lifenote"></p>
+  <details class="cal"${set ? '' : ' open'}><summary>Set the size for this screen</summary><p>Hold the short edge of a bank card against this box, then move the slider until they are the same width.</p><div class="card" id="card">Short edge of a bank card</div><label for="ppc">Box width</label><input id="ppc" type="range" min="18" max="140" step="0.25" value="${ppc}"></details></div>`;
+function setLife(b) {
+  const box = $('life'), img = box.firstElementChild, p = b.photo, w = p.wide * ppc, h = w * p.h / p.w;
+  img.style.width = w + 'px'; img.style.height = h + 'px';
+  const len = Math.hypot((p.tail[0] - p.head[0]) * p.wide, (p.tail[1] - p.head[1]) * p.wide * p.h / p.w);
+  const at = i => p.head[i] + (p.tail[i] - p.head[i]) * Math.min(.14, 5 / len); // just behind the bill, so the head shows first
+  box.scrollLeft = at(0) * w - box.clientWidth / 2; box.scrollTop = at(1) * h - box.clientHeight / 2;
+  const cm = [10, 5, 2].find(c => c * ppc < box.clientWidth) || 1;
+  $('rule').style.width = cm * ppc + 'px'; $('card').style.width = 5.398 * ppc + 'px'; $('card').style.height = 2.6 * ppc + 'px';
+  $('lifenote').textContent = `The line is ${cm} cm. ` + (p.note ? 'This photo shows only the head and shoulders. ' : w > box.clientWidth * 1.4 ? 'The bird is bigger than this window, so drag or scroll to see the rest, and expect some blur. ' : '') + (set ? '' : 'Set your screen below to make it true to size. ') + 'Scaled from the average length, so allow a little for pose.';
+}
+const topReserves = b => {
+  const n = birds.indexOf(b), L = reserves.filter(r => r.total > 400 && (!st.region || r.zone === st.region)).map(r => ({ r, c: (r.seen.find(s => s[0] === n) || [0, 0])[1] })).filter(o => o.c > 9).sort((a, b) => b.c / b.r.total - a.c / a.r.total).slice(0, 8);
+  return L.length ? `<div class="wide"><h3>Reserves where it is often recorded${st.region ? ' in ' + Z[st.region].name : ''}</h3><ul class="places">${L.map(o => place(o.r)).join('')}</ul></div>` : '';
+};
+function drawBird(b) {
+  const habs = [...new Set(b.spots.map(s => s.split('.')[0]))];
+  const status = { R: 'Red-listed: highest conservation concern', A: 'Amber-listed: moderate conservation concern', G: 'Green-listed: lowest conservation concern' }[b.status];
+  const here = st.region ? `${{ 2: 'A good chance of seeing it', 1: 'Scarce or local' }[b.zones[st.region]] || 'Not usually found'} in ${Z[st.region].name}. ` : '';
+  const p = b.photo;
+  $('pane').innerHTML = back + `<div class="top">${p ? `<div><img src="photos/${b.id}.jpg" alt="${esc(b.name)}"><small class="soft">Photo: <a href="${esc(p.url)}">${esc(p.by || 'Wikimedia Commons')}</a>, ${esc(p.lic)}</small></div>` : ''}<div><h2>${esc(b.name)}</h2><p class="soft"><i>${esc(b.latin)}</i></p><p>${esc(b.look)}</p><p>${b.cm} cm long, ${size(b.cm)}.</p>${b.mix ? `<p><b>Easy to confuse with:</b> ${esc(b.mix)}.</p>` : ''}</div></div>
+  <div class="sec how"><h3>How to find it</h3><p>${esc(b.how)}</p></div>
+  <div class="wide"><h3>Where to look</h3><p style="max-width:68ch">${esc(b.where)}</p><div class="duo">${habs.map(h => scene(h, b.spots.filter(s => s.startsWith(h + '.')).map(s => s.split('.')[1]), false)).join('')}</div></div>
+  <div class="wide"><h3>When to look</h3><p>${esc(b.when)}.</p>${inMonth(b) ? '' : `<p><b>${MON[st.month - 1]} is not a good month to look.</b></p>`}<div class="months" role="img" aria-label="Present in ${b.months.map(m => MON[m - 1]).join(', ')}">${MON.map((m, i) => `<span class="${b.months.includes(i + 1) ? 'in' : ''}${st.month === i + 1 ? ' now' : ''}">${m[0]}</span>`).join('')}</div><p class="soft">Orange months are the ones to look in.${st.month ? ` ${MON[st.month - 1]} is outlined.` : ''}</p></div>
+  ${lifeHTML(b)}
+  <div class="sec"><h3>What to listen for</h3><p>${esc(b.sound)}</p></div>
+  <div class="wide"><h3>Good places to try</h3><ul class="places">${b.sites.map(i => place(S[i])).join('')}</ul></div>
+  ${topReserves(b)}
+  <div class="sec"><h3>Status</h3><p>${here}${status}.</p></div>
+  ${b.prot ? '<p class="warn">This bird has extra legal protection when nesting in Great Britain. Disturbing it at or near an active nest is an offence, so watch from a distance.</p>' : ''}`;
+  setLife(b);
+}
+function drawSite(s) {
+  const all = s.reserve ? s.seen.map(([i]) => birds[i]) : birds.filter(b => b.sites.includes(s.id)), now = all.filter(inMonth), later = all.filter(b => !inMonth(b));
+  const near = [...sites, ...reserves].filter(o => o !== s).map(o => ({ o, d: Math.hypot(o.x - s.x, o.y - s.y) })).sort((a, b) => a.d - b.d).slice(0, 4);
+  $('pane').innerHTML = back + `<div class="sec"><h2 style="font-size:clamp(30px,4vw,42px)">${esc(s.name)}</h2><p>${esc(what(s))}, ${Z[s.zone].name}.</p>${s.reserve ? '<p>These birds have been recorded within about a mile since 2015, most often recorded first. Some may have been outside the reserve itself.</p>' : ''}<p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p></div>` +
+    `<div class="wide"><h3>${st.month ? 'To look for in ' + MON[st.month - 1] : 'Birds to look for'}</h3>${now.length ? `<ul class="list">${now.map(card).join('')}</ul>` : '<p>No birds listed here for this month.</p>'}</div>` +
+    (later.length ? `<div class="wide"><h3>At other times of year</h3><ul class="list">${later.map(card).join('')}</ul></div>` : '') +
+    `<div class="wide"><h3>Nearest other places</h3><ul class="places">${near.map(({ o, d }) => `<li><a href="#at-${o.id}"><b>${esc(o.name)}</b><small class="soft">${mi(d / 1.609).replace('a', 'A')} in a straight line</small></a></li>`).join('')}</ul></div>`;
+}
+
+const svg = $('map');
+svg.innerHTML = `<path class="other" d="${other}"/>` + zones.map(z => `<path class="zone" data-zone="${z.id}" tabindex="0" role="button" aria-label="${z.name}" d="${z.d}"/>`).join('') + '<g id="pins"></g>';
+// Town and village names, for bearings once zoomed in past the regions.
+let gz = null;
+function names(x0, y0, r, k, boxes) {
+  if (view.w > 60) return '';
+  if (!gz) { loadGaz().then(g => { if (!gz) { gz = g; drawPins(); } }).catch(() => {}); return ''; }
+  const f = 13 * k, need = view.w > 35 ? 2 : 1, x1 = x0 + r.width * k, y1 = y0 + r.height * k; let out = '', n = 0;
+  for (const t of gz.sorted) {
+    if (t.big < need) break;
+    const { x, y } = XY([t.x, t.y]); if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+    const w = t.name.length * f * .56, b = [x - w / 2, y - f * .6, x + w / 2, y + f * .6];
+    if (b[0] < x0 || b[2] > x1 || boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
+    boxes.push(b); out += `<text class="town" x="${x}" y="${y + f * .35}" font-size="${f}" text-anchor="middle">${esc(t.name)}</text>`;
+    if (++n > 24) break;
+  }
+  return out;
+}
+function drawPins() {
+  const r = svg.getBoundingClientRect(); if (!r.width) return;
+  const k = Math.max(view.w / r.width, view.h / r.height), f = 14 * k;
+  const picks = (st.bird ? st.bird.sites.map(i => S[i]) : sites).filter(s => s === st.site || shown(s));
+  const inView = s => s.x > view.x - view.w && s.x < view.x + 2 * view.w && s.y > view.y - view.h * .5 && s.y < view.y + 1.5 * view.h;
+  const n = st.bird && birds.indexOf(st.bird), extra = reserves.filter(s => s === st.site || (shown(s) && inView(s) && (!st.bird || (s.total > 400 && s.seen.some(o => o[0] === n && o[1] > 9)))));
+  const show = [...picks, ...extra], close = view.w < 130;
+  const label = st.bird || st.site || view.w < 420, boxes = picks.map(s => [s.x - 7 * k, s.y - 7 * k, s.x + 7 * k, s.y + 7 * k]);
+  const order = [...show].sort((a, b) => (b === st.site) - (a === st.site)), small = Math.min(5, Math.max(2, 1000 / view.w));
+  const x0 = view.x + view.w / 2 - r.width * k / 2, y0 = view.y + view.h / 2 - r.height * k / 2;
+  const c = $('key').firstElementChild && [...$('key').children, ...document.querySelectorAll('.zoom button:not([hidden])')].map(e => e.getBoundingClientRect());
+  for (const e of c || []) boxes.push([x0 + (e.left - r.left) * k, y0 + (e.top - r.top) * k, x0 + (e.right - r.left) * k, y0 + (e.bottom - r.top) * k]);
+  const far = view.w > 420, H = st.home;
+  if (H) boxes.push([H.x - 11 * k, H.y - 11 * k, H.x + 14 * k + 26 * k, H.y + 11 * k]);
+  $('pins').setAttribute('class', far ? 'far' : '');
+  const pins = order.map(s => {
+    const rad = s === st.site ? 9 : s.reserve ? small : 6;
+    let t = '';
+    if (label && (!s.reserve || close || s === st.site)) {
+      const w = s.name.length * f * .54, h = f * 1.1;
+      for (const [x, y] of [[s.x + 10 * k, s.y - h / 2], [s.x - 10 * k - w, s.y - h / 2], [s.x - w / 2, s.y - h - 9 * k], [s.x - w / 2, s.y + 9 * k]]) {
+        const b = [x, y, x + w, y + h];
+        if (x < x0 + 6 * k || b[2] > x0 + (r.width - 6) * k || y < y0 || b[3] > y0 + r.height * k) continue;
+        if (boxes.some(o => o !== boxes[picks.indexOf(s)] && b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
+        boxes.push(b); t = `<text x="${x}" y="${y + h * .8}" font-size="${f}" stroke-width="${3.5 * k}">${esc(s.name)}</text>`; break;
+      }
+    }
+    return `<g class="pin ${s.org} ${s.reserve ? 'res' : ''}${s === st.site ? ' on' : ''}" data-site="${s.id}">${far && s.reserve ? '' : `<title>${esc(s.name)}</title>`}<circle cx="${s.x}" cy="${s.y}" r="${rad * k}" stroke-width="${(s.reserve ? 1 : 2) * k}"/>${far && s.reserve ? '' : `<circle cx="${s.x}" cy="${s.y}" r="${(s.reserve ? Math.max(6, small * 1.8) : 14) * k}" style="fill:transparent;stroke:none"/>`}${t}</g>`;
+  }).reverse().join('');
+  $('pins').innerHTML = names(x0, y0, r, k, boxes) + pins + (H ? `<g class="you"><circle cx="${H.x}" cy="${H.y}" r="${9 * k}" stroke-width="${4 * k}"/><text x="${H.x + 14 * k}" y="${H.y + 5 * k}" font-size="${15 * k}" stroke-width="${4 * k}">You</text></g>` : '');
+}
+let raf = 0, goal = null;
+const scale = r => Math.max(view.w / r.width, view.h / r.height);
+const clampW = w => Math.min(864, Math.max(4, w)); // from the whole UK down to 4 km across
+const box = (cx, cy, w, h) => { cx = Math.min(UK.x + UK.w, Math.max(UK.x, cx)); cy = Math.min(UK.y + UK.h, Math.max(UK.y, cy)); return { x: cx - w / 2, y: cy - h / 2, w, h }; };
+function show(v) { Object.assign(view, v); svg.setAttribute('viewBox', [view.x, view.y, view.w, view.h].join(' ')); svg.style.touchAction = view.w < 420 ? 'none' : 'pan-y'; }
+function go(to) {
+  goal = to;
+  cancelAnimationFrame(raf); const from = { ...view }, t0 = performance.now();
+  const step = t => {
+    const p = calm ? 1 : Math.min(1, Math.max(0, (t - t0) / 350)), e = 1 - Math.pow(1 - p, 3);
+    show(Object.fromEntries(['x', 'y', 'w', 'h'].map(k => [k, from[k] + (to[k] - from[k]) * e])));
+    if (p < 1) raf = requestAnimationFrame(step); else { goal = null; drawPins(); }
+  };
+  step(t0);
+}
+const zoneView = z => { const [a, b, c, d] = z.box, m = 40; return { x: a - m, y: b - m, w: c - a + 2 * m, h: d - b + 2 * m }; };
+const around = (x, y, w) => ({ x: x - w / 2, y: y - w * .7, w, h: w * 1.4 });
+const zoomBy = f => { const v = goal || view, w = clampW(v.w * f); go(box(v.x + v.w / 2, v.y + v.h / 2, w, v.h * w / v.w)); };
+
+function drawMap(move = true) {
+  svg.querySelectorAll('.zone').forEach(p => {
+    const v = st.bird && st.bird.zones[p.dataset.zone];
+    p.setAttribute('class', 'zone' + (v ? ' r' + v : '') + (p.dataset.zone === st.region ? ' on' : ''));
+    p.setAttribute('aria-label', Z[p.dataset.zone].name + (st.bird ? `: ${v === 2 ? 'most likely' : v ? 'scarce or local' : 'not usual'}` : ''));
+  });
+  const any = st.bird && Object.values(st.bird.zones);
+  $('key').innerHTML = st.bird ? `<b>${esc(st.bird.name)}</b>${any.includes(2) ? '<span><i style="background:var(--hot)"></i>Most likely</span>' : ''}${any.includes(1) ? '<span><i style="background:var(--warm)"></i>Scarce or local</span>' : ''}` : st.site ? `<b>${esc(st.site.name)}</b>` : st.near ? `<b>Near ${esc(st.home.name)}</b>` : st.region ? `<b>${Z[st.region].name}</b>` : '<b>Tap a region or a place</b>';
+  if (!move) return drawPins();
+  const S1 = st.site, seen = S1 && Math.abs(S1.x - view.x - view.w / 2) < view.w / 2 && Math.abs(S1.y - view.y - view.h / 2) < view.h / 2, wide = S1 && (S1.reserve ? 110 : 200);
+  go(S1 ? around(S1.x, S1.y, seen ? Math.min(view.w, wide) : wide) : st.bird ? UK : st.near ? around(st.home.x, st.home.y, st.home.gps ? 40 : 100) : st.region ? zoneView(Z[st.region]) : UK);
+}
+function draw(move) { $('me').hidden = !st.home && !GPS; $('region').value = st.region; $('month').value = st.month; st.bird ? drawBird(st.bird) : st.site ? drawSite(st.site) : drawList(); drawMap(move); }
+function route() {
+  const h = location.hash.slice(1), was = st.bird || st.site;
+  if (!was) listTop = scrollY;
+  st.bird = B[h] || null; st.site = h.startsWith('at-') && S[h.slice(3)] || null; draw();
+  if (st.bird || st.site) scrollTo(0, innerWidth <= 820 ? $('key').parentNode.offsetTop : Math.min(scrollY, $('pane').offsetTop)); else if (was) scrollTo(0, listTop);
+}
+const toList = () => { if (st.bird || st.site) { st.bird = st.site = null; history.replaceState(null, '', '#birds'); } };
+function pickRegion(id) { busy = true; st.region = id; st.near = false; save(); if (st.site) toList(); draw(!st.bird); }
+
+$('region').onchange = e => pickRegion(e.target.value);
+$('month').onchange = e => { st.month = +e.target.value; draw(false); };
+$('q').oninput = e => { st.q = e.target.value; toList(); draw(false); };
+const layers = () => $('layers').innerHTML = Object.entries(ORG).map(([k, [n, c]]) => `<button data-org="${k}" aria-pressed="${!st.off[k]}"><i style="background:${c}"></i>${n}</button>`).join('');
+$('layers').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.off[b.dataset.org] = !st.off[b.dataset.org]; layers(); drawPins(); $('layers').querySelector(`[data-org="${b.dataset.org}"]`).focus(); };
+layers();
+$('pane').addEventListener('input', e => { if (e.target.id !== 'ppc') return; ppc = +e.target.value; set = true; try { localStorage.setItem('birdfinder-cm', ppc); } catch {} setLife(st.bird); });
+let grab = null;
+$('pane').addEventListener('pointerdown', e => { const l = e.target.closest('.life'); if (l && e.pointerType === 'mouse') grab = { l, x: e.clientX + l.scrollLeft, y: e.clientY + l.scrollTop }; });
+addEventListener('pointermove', e => { if (grab) { grab.l.scrollLeft = grab.x - e.clientX; grab.l.scrollTop = grab.y - e.clientY; } });
+addEventListener('pointerup', () => { grab = null; });
+$('in').onclick = () => zoomBy(.5); $('out').onclick = () => zoomBy(2);
+const goHome = () => { st.near = true; st.region = st.home.zone; toList(); draw(); };
+$('me').onclick = () => { if (GPS && watch === null) return locate(true); if (st.home) goHome(); };
+// Real position: found on load, then followed. The map moves to it only once, so it never pulls away from where the person is looking.
+let watch = null, busy = false;
+const say = t => { hits = []; $('hits').innerHTML = `<p>${t}</p>`; $('hits').hidden = false; };
+const stopGPS = () => { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; };
+function locate(asked) {
+  let first = true; busy = false;
+  const id = watch = navigator.geolocation.watchPosition(p => {
+    if (watch !== id) return;
+    const at = grid(p.coords.latitude, p.coords.longitude), old = st.home;
+    if (Math.min(...sites.concat(reserves).map(s => miles(s, at))) > 40) { stopGPS(); if (asked || !st.home) say('You seem to be outside the UK. Type a UK town or postcode to open the map there.'); return; }
+    st.home = { name: 'you', gps: true, ...at, zone: zoneAt(at) };
+    if (document.activeElement !== $('near')) $('near').value = HERE;
+    $('me').hidden = false; save();
+    const move = first && (asked || !(busy || st.bird || st.site || st.q)); first = false;
+    if (move) return goHome();
+    if (!old || miles(old, at) > .3) { if (st.near && !st.bird && !st.site && !st.q && document.activeElement !== $('near')) { st.region = st.home.zone; $('region').value = st.region; drawList(); } }
+    drawPins();
+  }, e => {
+    if (watch !== id || (!first && e.code !== 1)) return;
+    stopGPS(); if (!asked) return;
+    if (st.home) goHome();
+    say(e.code === 1 ? 'Location is blocked for this site. Allow it in your browser settings, or type your town or postcode.' : 'Your location could not be found just now. Try again, or type your town or postcode.');
+  }, { enableHighAccuracy: true, maximumAge: 60000, timeout: 20000 });
+}
+// WGS84 latitude and longitude to map units: Helmert shift to OSGB36, then the National Grid projection (good to about 5 m).
+function grid(lat, lon) {
+  const R = Math.PI / 180, { sin, cos, tan, sqrt } = Math; let f = lat * R, l = lon * R;
+  const a1 = 6378137, e1 = .00669437999, n1 = a1 / sqrt(1 - e1 * sin(f) ** 2), X = n1 * cos(f) * cos(l), Y = n1 * cos(f) * sin(l), H = n1 * (1 - e1) * sin(f);
+  const s = 1 + 20.4894e-6, sec = R / 3600, rx = -.1502 * sec, ry = -.2470 * sec, rz = -.8421 * sec;
+  const x = -446.448 + X * s - Y * rz + H * ry, y = 125.157 + X * rz + Y * s - H * rx, z = -542.060 - X * ry + Y * rx + H * s;
+  const a = 6377563.396, b = 6356256.909, e2 = 1 - b * b / (a * a), p = sqrt(x * x + y * y); f = Math.atan2(z, p * (1 - e2));
+  for (let i = 0; i < 6; i++) f = Math.atan2(z + e2 * a / sqrt(1 - e2 * sin(f) ** 2) * sin(f), p);
+  l = Math.atan2(y, x);
+  const F = .9996012717, f0 = 49 * R, n = (a - b) / (a + b), v = a * F / sqrt(1 - e2 * sin(f) ** 2), r = a * F * (1 - e2) * (1 - e2 * sin(f) ** 2) ** -1.5, h = v / r - 1, d = f - f0, g = f + f0, t = tan(f), c = cos(f), q = l + 2 * R;
+  const M = b * F * ((1 + n + 1.25 * n * n + 1.25 * n ** 3) * d - (3 * n + 3 * n * n + 21 / 8 * n ** 3) * sin(d) * cos(g) + (15 / 8 * n * n + 15 / 8 * n ** 3) * sin(2 * d) * cos(2 * g) - 35 / 24 * n ** 3 * sin(3 * d) * cos(3 * g));
+  const N = M - 100000 + v / 2 * sin(f) * c * q ** 2 + v / 24 * sin(f) * c ** 3 * (5 - t * t + 9 * h) * q ** 4 + v / 720 * sin(f) * c ** 5 * (61 - 58 * t * t + t ** 4) * q ** 6;
+  const E = 400000 + v * c * q + v / 6 * c ** 3 * (v / r - t * t) * q ** 3 + v / 120 * c ** 5 * (5 - 18 * t * t + t ** 4 + 14 * h - 58 * t * t * h) * q ** 5;
+  return { x: (E + 10000) / 1000, y: (1225000 - N) / 1000 };
+}
+// Your town or postcode. gaz.js (town and postcode centres) loads only when the box is first used.
+let gaz = null, hits = [];
+const loadGaz = () => gaz ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'gaz.js'; s.onload = ok; s.onerror = () => { gaz = null; s.remove(); no(); }; document.head.append(s); }).then(() => {
+  const G = window.GAZ, P = {}, O = {};
+  for (const line of G.pc.split(';')) { const [out, list] = line.split('='); let n = 0, x = 0, y = 0; for (const p of list.split(' ')) { const [d, a, b] = p.split(','); P[out + d] = [+a, +b]; x += +a; y += +b; n++; } O[out] = [x / n, y / n]; }
+  const towns = G.towns.split(';').map(t => { const [name, big, x, y] = t.split('|'); return { name, big: +big, x: +x, y: +y, key: fold(name) }; });
+  return { P, O, towns, sorted: [...towns].sort((a, b) => b.big - a.big), big: towns.filter(t => t.big > 1) };
+});
+const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '').replace(/[-\s]+/g, ' ').trim();
+const XY = ([a, b]) => ({ x: a / 10 + 10, y: 1225 - b / 10 });
+function lookup(text, { P, O, towns, big }) {
+  const c = text.toUpperCase().replace(/\s+/g, ''), m = c.match(/^([A-Z]{1,2}\d[A-Z\d]?)(\d)[A-Z]{0,2}$/), gap = text.trim().match(/^(\S+)\s+\d/);
+  if (O[c] && !gap) return [{ name: c, sub: 'postcode', ...XY(O[c]) }];
+  if (m && P[m[1] + m[2]]) return [{ name: m[1] + ' ' + m[2], sub: 'postcode', ...XY(P[m[1] + m[2]]) }];
+  if (m && O[m[1]]) return [{ name: m[1], sub: 'postcode', ...XY(O[m[1]]) }];
+  const q = fold(text); if (q.length < 2) return [];
+  return towns.filter(t => t.key.startsWith(q)).sort((a, b) => (b.key === q) - (a.key === q) || b.big - a.big || a.name.localeCompare(b.name)).slice(0, 7).map(t => {
+    const p = XY([t.x, t.y]); if (t.big > 2) return { name: t.name, sub: Z[zoneAt(p)].name, ...p };
+    let best = null, d = 1e9; for (const o of big) { const e = Math.hypot(o.x - t.x, o.y - t.y); if (o.name !== t.name && e < d) { d = e; best = o; } }
+    return { name: t.name, sub: 'near ' + best.name + (t.big > 1 ? ', ' + Z[zoneAt(p)].name : ''), ...p };
+  });
+}
+const closeHits = () => { hits = []; $('hits').hidden = true; };
+function zoneAt(p) {
+  const pt = svg.createSVGPoint(); pt.x = p.x; pt.y = p.y;
+  const z = [...svg.querySelectorAll('.zone')].find(e => e.isPointInFill(pt));
+  return z ? z.dataset.zone : [...sites, ...reserves].reduce((a, b) => miles(a, p) < miles(b, p) ? a : b).zone; // coast just outside the simplified outline
+}
+function setHome(h) {
+  stopGPS();
+  closeHits(); st.home = { name: h.name, x: h.x, y: h.y, zone: zoneAt(h) }; st.region = st.home.zone; st.near = true; st.q = $('q').value = ''; $('near').value = h.name;
+  save(); $('near').blur(); toList(); draw();
+}
+async function suggest() {
+  const text = $('near').value; let G;
+  if (!text.trim()) { closeHits(); stopGPS(); if (st.home) { st.home = null; st.near = false; save(); draw(false); } return; }
+  try { G = await loadGaz(); } catch { if ($('near').value === text) { hits = []; $('hits').innerHTML = '<p>The town list did not load. Check your connection and type again.</p>'; $('hits').hidden = false; } return; }
+  if ($('near').value !== text) return;
+  hits = lookup(text, G);
+  $('hits').innerHTML = hits.length ? hits.map((h, i) => `<button type="button" data-hit="${i}"><b>${esc(h.name)}</b> ${esc(h.sub)}</button>`).join('') : `<p>${/^bt\d/i.test(text.trim()) ? 'Northern Ireland postcodes are not included. Type your town.' : text.trim().length < 2 ? 'Keep typing.' : 'No match. Try the nearest town, or the first part of a postcode.'}</p>`;
+  $('hits').hidden = false;
+}
+$('near').onfocus = () => { loadGaz().catch(() => {}); $('near').select(); };
+$('near').oninput = suggest;
+$('near').onkeydown = async e => { if (e.key === 'Escape') closeHits(); if (e.key === 'ArrowDown' && hits.length) { e.preventDefault(); $('hits').firstElementChild.focus(); } if (e.key === 'Enter') { e.preventDefault(); if ($('near').value === HERE) return $('near').blur(); await suggest(); if (hits[0]) setHome(hits[0]); } };
+$('hits').onkeydown = e => { const n = { ArrowDown: 'nextElementSibling', ArrowUp: 'previousElementSibling' }[e.key]; if (n) { e.preventDefault(); (e.target[n] || $('near')).focus(); } if (e.key === 'Escape') { closeHits(); $('near').focus(); } };
+$('hits').onclick = e => { const b = e.target.closest('[data-hit]'); if (b) setHome(hits[+b.dataset.hit]); };
+document.addEventListener('focusin', e => { if (!e.target.closest('.near')) closeHits(); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.near')) closeHits(); });
+$('all').onclick = () => { if (st.bird) go(UK); else { pickRegion(''); go(UK); } };
+$('pane').onclick = e => {
+  const h = e.target.closest('[data-hab]'), s = e.target.closest('[data-spot]');
+  if (!h && !s) return;
+  if (h) { st.hab = h.dataset.hab; st.spot = ''; } else st.spot = st.spot === s.dataset.spot ? '' : s.dataset.spot;
+  const left = document.querySelector('.tabs').scrollLeft; drawList(); document.querySelector('.tabs').scrollLeft = left;
+  $('pane').querySelector(h ? `[data-hab="${st.hab}"]` : `[data-spot="${s.dataset.spot}"]`).focus({ preventScroll: true });
+};
+// One finger or the mouse drags the map, two fingers pinch. Zoomed out, one finger still scrolls the page (see touchAction in show).
+const ptr = new Map(); let moved = false, start = null, tick = 0;
+const grip = () => { const p = [...ptr.values()], n = p.length; return { n, x: p.reduce((a, q) => a + q[0], 0) / n, y: p.reduce((a, q) => a + q[1], 0) / n, d: n > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0 }; };
+svg.onpointerdown = e => { if (e.pointerType === 'mouse' && e.button) return; busy = true; if (!ptr.size) moved = false; ptr.set(e.pointerId, [e.clientX, e.clientY]); start = grip(); };
+addEventListener('pointermove', e => {
+  if (!ptr.has(e.pointerId)) return;
+  ptr.set(e.pointerId, [e.clientX, e.clientY]);
+  const now = grip(), r = svg.getBoundingClientRect();
+  if (e.pointerType === 'touch' && now.n < 2 && view.w >= 420) return;
+  if (!moved) { if (now.n < 2 && Math.hypot(now.x - start.x, now.y - start.y) < 6) return; moved = true; cancelAnimationFrame(raf); for (const id of ptr.keys()) svg.setPointerCapture(id); }
+  const k = scale(r), w = clampW(start.d > 20 && now.d > 20 ? view.w * start.d / now.d : view.w), f = w / view.w;
+  const mx = view.x + view.w / 2 + (start.x - r.left - r.width / 2) * k, my = view.y + view.h / 2 + (start.y - r.top - r.height / 2) * k;
+  const cx = mx - (now.x - r.left - r.width / 2) * k * f, cy = my - (now.y - r.top - r.height / 2) * k * f;
+  start = now; show(box(cx, cy, w, view.h * f)); goal = null;
+  tick ||= requestAnimationFrame(() => { tick = 0; drawPins(); });
+});
+const drop = e => { if (!ptr.delete(e.pointerId)) return; if (ptr.size) start = grip(); else if (moved) drawPins(); };
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+// A trackpad pinch, or the wheel with Ctrl held, zooms at the pointer. A plain wheel scrolls the page.
+svg.addEventListener('wheel', e => {
+  if (!e.ctrlKey) return; e.preventDefault(); cancelAnimationFrame(raf); goal = null;
+  const r = svg.getBoundingClientRect(), k = scale(r), w = clampW(view.w * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .01)), f = w / view.w;
+  const px = (e.clientX - r.left - r.width / 2) * k, py = (e.clientY - r.top - r.height / 2) * k;
+  show(box(view.x + view.w / 2 + px * (1 - f), view.y + view.h / 2 + py * (1 - f), w, view.h * f)); tick ||= requestAnimationFrame(() => { tick = 0; drawPins(); });
+}, { passive: false });
+const tap = t => { const p = t.closest('[data-site]'), z = t.closest('[data-zone]'); if (p) location.hash = 'at-' + p.dataset.site; else if (z) pickRegion(st.region === z.dataset.zone && !st.bird ? '' : z.dataset.zone); };
+svg.onclick = e => { if (!moved) tap(e.target); };
+svg.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(e.target); } };
+addEventListener('hashchange', route);
+const mapSize = new ResizeObserver(drawPins); mapSize.observe(svg);
+route();
+if (GPS) locate(false);
+}
