@@ -112,10 +112,21 @@ function setLife(b) {
   $('rule').style.width = cm * ppc + 'px'; $('card').style.width = 5.398 * ppc + 'px'; $('card').style.height = 2.6 * ppc + 'px';
   $('lifenote').textContent = `The line is ${cm} cm. ` + (p.note ? 'This photo shows only the head and shoulders. ' : w > box.clientWidth * 1.4 ? 'The bird is bigger than this window, so drag or scroll to see the rest, and expect some blur. ' : '') + (set ? '' : 'Set your screen below to make it true to size. ') + 'Scaled from the average length, so allow a little for pose.';
 }
-const topReserves = b => {
-  const n = birds.indexOf(b), L = reserves.filter(r => r.total > 400 && (!st.region || r.zone === st.region)).map(r => ({ r, c: (r.seen.find(s => s[0] === n) || [0, 0])[1] })).filter(o => o.c > 9).sort((a, b) => b.c / b.r.total - a.c / a.r.total).slice(0, 8);
-  return L.length ? `<div class="wide"><h3>Reserves where it is often recorded${st.region ? ' in ' + Z[st.region].name : ''}</h3><ul class="places">${L.map(o => place(o.r)).join('')}</ul></div>` : '';
-};
+// Places for a bird. With a location: the nearest ones where it makes up a fair share of the bird records (at least the middle place's share), so one stray sighting next door does not count.
+const share = (b, r) => { const n = birds.indexOf(b), c = (r.seen.find(s => s[0] === n) || [0, 0])[1]; return c > 9 ? c / r.total : 0; };
+const byMiles = L => st.home ? [...L].sort((p, q) => miles(p, st.home) - miles(q, st.home)) : L;
+const local = () => st.home && (st.near || !st.region);
+function nearFor(b) {
+  if (!local()) return [];
+  const all = reserves.filter(shown).map(r => [r, share(b, r)]).filter(o => o[1]), mid = all.map(o => o[1]).sort((p, q) => p - q)[Math.floor(all.length / 2)] || 0;
+  return byMiles([...all.filter(o => o[1] >= mid).map(o => o[0]), ...b.sites.map(i => S[i])]).slice(0, 8);
+}
+function placesFor(b) {
+  const near = nearFor(b), rest = byMiles(b.sites.map(i => S[i]).filter(s => !near.includes(s))), ul = (t, L, note = '') => L.length ? `<div class="wide"><h3>${t}</h3>${note}<ul class="places">${L.map(place).join('')}</ul></div>` : '';
+  if (near.length) return ul('Nearest good places to try', near) + ul('Well known for it, further away', rest);
+  const top = reserves.filter(r => r.total > 400 && (!st.region || r.zone === st.region)).map(r => [r, share(b, r)]).filter(o => o[1]).sort((p, q) => q[1] - p[1]).slice(0, 8).map(o => o[0]);
+  return ul('Good places to try', rest, st.home ? '' : '<p class="soft">Type your town or postcode at the top to see the nearest places first.</p>') + ul('Reserves where it is often recorded' + (st.region ? ' in ' + Z[st.region].name : ''), byMiles(top));
+}
 function drawBird(b) {
   const habs = [...new Set(b.spots.map(s => s.split('.')[0]))];
   const status = { R: 'Red-listed: highest conservation concern', A: 'Amber-listed: moderate conservation concern', G: 'Green-listed: lowest conservation concern' }[b.status];
@@ -123,12 +134,11 @@ function drawBird(b) {
   const p = b.photo;
   $('pane').innerHTML = back + `<div class="top">${p ? `<div><img src="photos/${b.id}.jpg" alt="${esc(b.name)}"><small class="soft">Photo: <a href="${esc(p.url)}">${esc(p.by || 'Wikimedia Commons')}</a>, ${esc(p.lic)}</small></div>` : ''}<div><h2>${esc(b.name)}</h2><p class="soft"><i>${esc(b.latin)}</i></p><p>${esc(b.look)}</p><p>${b.cm} cm long, ${size(b.cm)}.</p>${b.mix ? `<p><b>Easy to confuse with:</b> ${esc(b.mix)}.</p>` : ''}</div></div>
   <div class="sec how"><h3>How to find it</h3><p>${esc(b.how)}</p></div>
+  ${placesFor(b)}
   <div class="wide"><h3>Where to look</h3><p style="max-width:68ch">${esc(b.where)}</p><div class="duo">${habs.map(h => scene(h, b.spots.filter(s => s.startsWith(h + '.')).map(s => s.split('.')[1]), false)).join('')}</div></div>
   <div class="wide"><h3>When to look</h3><p>${esc(b.when)}.</p><p><b>Best time of day:</b> ${bestTime(b, st.home && inMonth(b) && { lat: latOf(st.home.y) * 180 / Math.PI, lon: lonOf(st.home.x) }).replace(/^./, c => c.toLowerCase())}${st.home && inMonth(b) && /\d/.test(bestTime(b, { lat: 54, lon: -2 })) ? (st.home.gps ? ' where you are' : ' at ' + esc(st.home.name)) : ''}.</p>${inMonth(b) ? '' : `<p><b>${MON[st.month - 1]} is not a good month to look.</b></p>`}<div class="months" role="img" aria-label="Present in ${b.months.map(m => MON[m - 1]).join(', ')}">${MON.map((m, i) => `<span class="${b.months.includes(i + 1) ? 'in' : ''}${st.month === i + 1 ? ' now' : ''}">${m[0]}</span>`).join('')}</div><p class="soft">Orange months are the ones to look in.${st.month ? ` ${MON[st.month - 1]} is outlined.` : ''}</p></div>
   ${lifeHTML(b)}
   <div class="sec"><h3>What to listen for</h3><p>${esc(b.sound)}</p></div>
-  <div class="wide"><h3>Good places to try</h3><ul class="places">${b.sites.map(i => place(S[i])).join('')}</ul></div>
-  ${topReserves(b)}
   <div class="sec"><h3>Status</h3><p>${here}${status}.</p></div>
   ${b.prot ? '<p class="warn">This bird has extra legal protection when nesting in Great Britain. Disturbing it at or near an active nest is an offence, so watch from a distance.</p>' : ''}`;
   setLife(b);
@@ -264,7 +274,7 @@ function drawPins() {
   const k = Math.max(view.w / r.width, view.h / r.height), f = 14 * k;
   const picks = (st.bird ? st.bird.sites.map(i => S[i]) : sites).filter(s => s === st.site || shown(s));
   const inView = s => s.x > view.x - view.w && s.x < view.x + 2 * view.w && s.y > view.y - view.h * .5 && s.y < view.y + 1.5 * view.h;
-  const n = st.bird && birds.indexOf(st.bird), extra = reserves.filter(s => s === st.site || (shown(s) && inView(s) && (!st.bird || (s.total > 400 && s.seen.some(o => o[0] === n && o[1] > 9)))));
+  const nearby = new Set(st.bird ? nearFor(st.bird) : []), n = st.bird && birds.indexOf(st.bird), extra = reserves.filter(s => s === st.site || (shown(s) && inView(s) && (!st.bird || nearby.has(s) || (s.total > 400 && s.seen.some(o => o[0] === n && o[1] > 9)))));
   const show = [...picks, ...extra], close = view.w < 130;
   const label = st.bird || st.site || view.w < 420, boxes = picks.map(s => [s.x - 7 * k, s.y - 7 * k, s.x + 7 * k, s.y + 7 * k]);
   const order = [...show].sort((a, b) => (b === st.site) - (a === st.site)), small = Math.min(wx && close ? 7 : 5, Math.max(wx && close ? 6 : 2, 1000 / view.w));
@@ -372,6 +382,12 @@ const zoneView = z => { const [a, b, c, d] = z.box, m = 40; return { x: a - m, y
 const around = (x, y, w) => ({ x: x - w / 2, y: y - w * .7, w, h: w * 1.4 });
 const zoomBy = f => { const v = goal || view, w = clampW(v.w * f); go(box(v.x + v.w / 2, v.y + v.h / 2, w, v.h * w / v.w)); };
 
+// A bird opens on the nearest good places when we know where the person is, otherwise on the whole UK range.
+function birdView(b) {
+  const L = nearFor(b); if (!L.length) return UK;
+  const H = st.home, r = svg.getBoundingClientRect(), dx = Math.max(...L.map(s => Math.abs(s.x - H.x))), dy = Math.max(...L.map(s => Math.abs(s.y - H.y))), k = Math.max(2.5 * dx / (r.width || 1), 2.3 * dy / (r.height || 1)), w = Math.max(16, k * (r.width || 1));
+  return w > 420 ? UK : around(H.x, H.y, Math.min(w, r.height ? Math.max(w, k * r.height / 1.4) : w));
+}
 function drawMap(move = true) {
   svg.querySelectorAll('.zone').forEach(p => {
     const v = st.bird && st.bird.zones[p.dataset.zone];
@@ -382,7 +398,7 @@ function drawMap(move = true) {
   $('key').innerHTML = st.bird ? `<b>${esc(st.bird.name)}</b>${any.includes(2) ? '<span><i style="background:var(--hot)"></i>Most likely</span>' : ''}${any.includes(1) ? '<span><i style="background:var(--warm)"></i>Scarce or local</span>' : ''}` : st.site ? `<b>${esc(st.site.name)}</b>` : st.near ? `<b>Near ${esc(st.home.name)}</b>` : st.region ? `<b>${Z[st.region].name}</b>` : '<b>Tap a region or a place</b>';
   if (!move) return drawPins();
   const S1 = st.site, seen = S1 && Math.abs(S1.x - view.x - view.w / 2) < view.w / 2 && Math.abs(S1.y - view.y - view.h / 2) < view.h / 2, wide = S1 && Math.max(6, (S1.around || 1) * 4);
-  go(S1 ? around(S1.x, S1.y, seen ? Math.min(view.w, wide) : wide) : st.bird ? UK : st.near ? around(st.home.x, st.home.y, st.home.gps ? 40 : 100) : st.region ? zoneView(Z[st.region]) : UK);
+  go(S1 ? around(S1.x, S1.y, seen ? Math.min(view.w, wide) : wide) : st.bird ? birdView(st.bird) : st.near ? around(st.home.x, st.home.y, st.home.gps ? 40 : 100) : st.region ? zoneView(Z[st.region]) : UK);
 }
 function draw(move) { $('me').hidden = !st.home && !GPS; $('region').value = st.region; $('month').value = st.month; st.bird ? drawBird(st.bird) : st.site ? drawSite(st.site) : drawList(); drawMap(move); }
 // Camera view, on the website only: it needs a phone or tablet camera, which a Claude artifact page cannot open.
