@@ -57,6 +57,7 @@ main{background:linear-gradient(90deg,var(--sea) 41.67%,transparent 0);display:g
 #map[data-base]:not([data-base=simple]) .other{display:none}#map[data-base]:not([data-base=simple]) .zone{fill-opacity:0;stroke:#0f5b69;stroke-width:1.2px;stroke-opacity:.45}#map[data-base]:not([data-base=simple]) .zone.on{stroke-width:3px;stroke-opacity:.9}#map[data-base]:not([data-base=simple]) :is(.zone.r1,.zone.r2){fill-opacity:.42}
 #map.near .zone{pointer-events:none}#map.near[data-base]:not([data-base=simple]) .zone{stroke:none}#map.near[data-base]:not([data-base=simple]) :is(.zone.r1,.zone.r2){fill-opacity:.2}#map[data-base=satellite] .zone{stroke:#fff}#tiles{pointer-events:none}.wx{pointer-events:none;stroke:none}
 #mapm{position:absolute;right:12px;top:12px;margin-right:62px;z-index:3;background:#fff;color:#12282d;border-radius:8px;padding:10px 14px;box-shadow:0 4px 18px rgb(0 0 0/.3)}#mapm fieldset{border:0;padding:0;margin:0}#mapm legend{font-size:14px;color:#4c6268;padding:4px 0 0}#mapm label{display:flex;gap:10px;align-items:center;min-height:40px;font-weight:600}#mapm input{width:20px;height:20px;accent-color:#0f5b69}
+#twohint{grid-row:1;grid-column:1;place-self:center;z-index:2;margin:0;padding:10px 16px;border-radius:8px;background:#0f3f49;color:#fff;font-weight:600;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}#twohint.on{opacity:1;visibility:visible}
 #credit,#wxnote{grid-row:1;grid-column:1;align-self:end;z-index:1;margin:0;color:#12282d;background:rgb(255 255 255/.86);font-size:12px;line-height:1.35;padding:2px 7px}#credit{justify-self:end;max-width:75%}#credit a{color:inherit}#wxnote{justify-self:start;margin:0 0 28px 12px;border-radius:8px;font-size:14px;padding:5px 10px;display:flex;flex-wrap:wrap;gap:4px 12px;pointer-events:none}#wxnote span{display:flex;align-items:center;gap:6px}#wxnote i{width:13px;height:13px;border-radius:50%}#map{grid-row:1;grid-column:1}.layers{grid-row:2}
 .layers{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px}
 .layers button{min-height:44px;border:0;border-radius:8px;background:#fff;color:#12282d;font-weight:600;font-size:15px;padding:0 12px;display:flex;align-items:center;gap:8px}
@@ -148,6 +149,6 @@ main{display:block;background:none}.layers button{font-size:14px;padding:0 10px}
 <script src="data.js?v=60bbbba9"></script>
 <script src="reserves.js?v=1dc10655"></script>
 <script src="scenes.js?v=5fe43e15"></script>
-<script src="app.js?v=4037a2d5"></script>
+<script src="app.js?v=74276b81"></script>
 </body>
 </html>

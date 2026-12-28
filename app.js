@@ -367,7 +367,7 @@ let raf = 0, goal = null;
 const scale = r => Math.max(view.w / r.width, view.h / r.height);
 const clampW = w => Math.min(864, Math.max(1.5, w)); // from the whole UK down to about a mile across
 const box = (cx, cy, w, h) => { cx = Math.min(UK.x + UK.w, Math.max(UK.x, cx)); cy = Math.min(UK.y + UK.h, Math.max(UK.y, cy)); return { x: cx - w / 2, y: cy - h / 2, w, h }; };
-function show(v) { Object.assign(view, v); svg.classList.toggle('near', view.w < 130); svg.setAttribute('viewBox', [view.x, view.y, view.w, view.h].join(' ')); svg.style.touchAction = view.w < 420 ? 'none' : 'pan-y'; }
+function show(v) { Object.assign(view, v); svg.classList.toggle('near', view.w < 130); svg.setAttribute('viewBox', [view.x, view.y, view.w, view.h].join(' ')); }
 function go(to) {
   goal = to; drawTiles(to);
   cancelAnimationFrame(raf); const from = { ...view }, t0 = performance.now();
@@ -549,15 +549,21 @@ $('pane').onclick = e => {
   const left = document.querySelector('.tabs').scrollLeft; drawList(); document.querySelector('.tabs').scrollLeft = left;
   $('pane').querySelector(h ? `[data-hab="${st.hab}"]` : `[data-spot="${s.dataset.spot}"]`).focus({ preventScroll: true });
 };
-// One finger or the mouse drags the map, two fingers pinch. Zoomed out, one finger still scrolls the page (see touchAction in show).
+// The mouse drags the map. On a touch screen one finger scrolls the page (touch-action in the CSS), and two fingers move and zoom the map.
+const hint = document.createElement('p'); hint.id = 'twohint'; hint.textContent = 'Use two fingers to move the map'; hint.setAttribute('aria-hidden', 'true'); svg.after(hint);
+let hints = 3, hintOff = 0, hinted = false;
+const showHint = () => { if (hinted || hints < 1) return; hinted = true; hints--; hint.classList.add('on'); clearTimeout(hintOff); hintOff = setTimeout(() => hint.classList.remove('on'), 1500); };
+const hold = e => { if (e.cancelable && (e.touches.length > 1 || moved)) e.preventDefault(); };
+svg.addEventListener('touchstart', hold, { passive: false }); svg.addEventListener('touchmove', hold, { passive: false });
 const ptr = new Map(); let moved = false, start = null, tick = 0;
 const grip = () => { const p = [...ptr.values()], n = p.length; return { n, x: p.reduce((a, q) => a + q[0], 0) / n, y: p.reduce((a, q) => a + q[1], 0) / n, d: n > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0 }; };
-svg.onpointerdown = e => { if (e.pointerType === 'mouse' && e.button) return; busy = true; if (!ptr.size) moved = false; ptr.set(e.pointerId, [e.clientX, e.clientY]); start = grip(); };
+svg.onpointerdown = e => { if (e.pointerType === 'mouse' && e.button) return; busy = true; if (!ptr.size) moved = hinted = false; ptr.set(e.pointerId, [e.clientX, e.clientY]); start = grip(); };
 addEventListener('pointermove', e => {
   if (!ptr.has(e.pointerId)) return;
   ptr.set(e.pointerId, [e.clientX, e.clientY]);
   const now = grip(), r = svg.getBoundingClientRect();
-  if (e.pointerType === 'touch' && now.n < 2 && view.w >= 420) return;
+  if (e.pointerType !== 'mouse' && now.n < 2) { if (!moved && Math.hypot(now.x - start.x, now.y - start.y) > 12) showHint(); return; }
+  if (now.n > 1) { hints = 0; hint.classList.remove('on'); }
   if (!moved) { if (now.n < 2 && Math.hypot(now.x - start.x, now.y - start.y) < 6) return; moved = true; cancelAnimationFrame(raf); for (const id of ptr.keys()) svg.setPointerCapture(id); }
   const k = scale(r), w = clampW(start.d > 20 && now.d > 20 ? view.w * start.d / now.d : view.w), f = w / view.w;
   const mx = view.x + view.w / 2 + (start.x - r.left - r.width / 2) * k, my = view.y + view.h / 2 + (start.y - r.top - r.height / 2) * k;
@@ -565,7 +571,7 @@ addEventListener('pointermove', e => {
   start = now; show(box(cx, cy, w, view.h * f)); goal = null;
   tick ||= requestAnimationFrame(() => { tick = 0; drawPins(); });
 });
-const drop = e => { if (!ptr.delete(e.pointerId)) return; if (ptr.size) start = grip(); else if (moved) drawPins(); };
+const drop = e => { if (!ptr.delete(e.pointerId)) return; if (e.type === 'pointercancel' && !ptr.size && !moved) showHint(); if (ptr.size) start = grip(); else if (moved) drawPins(); };
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 // A trackpad pinch, or the wheel with Ctrl held, zooms at the pointer. A plain wheel scrolls the page.
 svg.addEventListener('wheel', e => {
