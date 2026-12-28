@@ -104,6 +104,8 @@ const PHOTOS = 'gps' in document.documentElement.dataset, shots = new Map();
 const photosNear = s => `https://commons.wikimedia.org/w/index.php?ns6=1&search=${encodeURIComponent(`nearcoord:${Math.max(2, s.around || 1)}km,${s.lat},${s.lon}`)}`;
 const GOOD = /\b(views?|lake|loch|lough|llyn|reservoir|water|woods?|woodland|forest|trees?|path|track|marsh|fen|reedbeds?|beach|cliffs?|hide|shore|moor|heath|reserve|river|stream|pond|pools?|meadow|estuary|island|dunes|hill|valley|bay|saltmarsh|mudflats|landscape|coast|headland|park)\b/i;
 const BAD = /\b(church|chapel|house|cottage|road|street|bus|train|station|railway|locomotive|signs?|signpost|map|plaque|pub|inn|hotel|school|memorial|grave|stone|post ?box|trig|car park|junction|lane|bridge|coin|brooch|finds?|diagram|logo|portrait|people|wedding|football|building|toilets?|gate|farm|interior|statue|ship|aircraft|bench mark|benchmark|fung\w+|moth|beetle|spider|flowers?|insect|fly)\b/i;
+// Close-ups of plants and animals say little about the landscape: common subjects, or a scientific name in brackets.
+const CLOSE = /\([A-Z][a-z]+ [a-z-]+\)|\b(umbellifers?|orchids?|bluebells?|snowdrops?|primroses?|daffodils?|cowslips?|thistles?|ragwort|foxgloves?|lichens?|moss on|toadstools?|mushrooms?|berries|blossom|catkins?|in flower|in bloom|close-?up|bees?|dragonfly|damselfly|butterfly|frogs?|toads?|swans?|ducks?|geese|heron|robin|cattle|cows?|sheep|pon(?:y|ies)|horses?|dogs?)\b/i;
 function rankShots(s, pages) {
   const words = fold(s.name).split(' ').filter(w => w.length > 3 && !GOOD.test(w) && !/^(national|local|nature|reserve|country|north|south|east|west|upper|lower|great|little)$/.test(w));
   const seen = new Set();
@@ -111,7 +113,7 @@ function rankShots(s, pages) {
     const i = p.imageinfo && p.imageinfo[0]; if (!i || i.mime !== 'image/jpeg' || i.width < 600 || i.width < i.height * 1.15 || i.width > i.height * 2.6) return null;
     const title = p.title.replace(/^File:|\.jpe?g$/gi, '').replace(/\s*-?\s*geograph\.org\.uk.*$/i, '').replace(/_/g, ' ').trim(), t = fold(title);
     const named = words.length ? words.filter(w => t.includes(w)).length / words.length : 0;
-    return { title, i, page: i.descriptionurl, named, score: named * 6 + (GOOD.test(title) ? 2.5 : 0) - (BAD.test(title) ? 4 : 0) - (p.index || 0) / 25 };
+    return { title, i, page: i.descriptionurl, named, score: named * 6 + (GOOD.test(title) ? 2.5 : 0) - (BAD.test(title) ? 4 : 0) - (CLOSE.test(title) ? 8 : 0) - (p.index || 0) / 25 };
   }).filter(Boolean).sort((a, b) => b.score - a.score).filter(b => { const k = fold(b.title).replace(/[\d()]+/g, '').trim(); return !seen.has(k) && seen.add(k); }).filter((b, n) => !n || b.score > -1.5).slice(0, 12);
 }
 // Geograph photos fill in where Wikimedia Commons has little. Its search answers as a script, so that script runs in a sealed frame that cannot reach this page.
@@ -157,10 +159,12 @@ async function findShots(s) {
   shots.set(s.id, best); return best;
 }
 const webURL = u => /^https?:\/\//.test(u || '') ? u : '';
-function credit(b) {
+function credit(b, short) {
   const m = b.i.extmetadata || {}, text = v => new DOMParser().parseFromString(v || '', 'text/html').body.textContent.trim();
   const lic = esc(text(m.LicenseShortName?.value) || 'licence on the photo page'), url = webURL(m.LicenseUrl?.value);
-  return `${b.named ? '' : 'Taken nearby: '}<a href="${esc(webURL(b.page))}">${esc(b.title)}</a>. Photo: ${esc(text(m.Artist?.value).slice(0, 80) || 'see photo page')}, ${url ? `<a href="${esc(url)}">${lic}</a>` : lic}`;
+  const by = `${esc(text(m.Artist?.value).slice(0, 80) || 'see photo page')}, ${url ? `<a href="${esc(url)}">${lic}</a>` : lic}`;
+  if (short) return `<a href="${esc(webURL(b.page))}">Photo</a>: ${by}`;
+  return `${b.named ? '' : 'Taken nearby: '}<a href="${esc(webURL(b.page))}">${esc(b.title)}</a>. Photo: ${by}`;
 }
 async function showShot(s) {
   const box = $('shot'); if (!box) return;
@@ -169,9 +173,9 @@ async function showShot(s) {
   const none = t => { box.innerHTML = `<figcaption class="soft">${t}</figcaption>`; };
   if (!L.length) return none(`${failed ? 'The photo could not be loaded just now.' : 'No photo was found here on Wikimedia Commons or Geograph.'} <a href="${geoNear(s)}">See photos near here on Geograph</a>`);
   const src = webURL(L[0].i.thumburl || L[0].i.url);
-  box.innerHTML = `<button aria-label="${L.length > 1 ? `See ${L.length} photos` : 'See the photo larger'}"><img alt="${esc(L[0].title)}" src="${esc(L[0].i.small || src.replace('/960px-', '/330px-'))}"><span>${L.length > 1 ? L.length + ' photos' : 'Enlarge'}</span></button><figcaption class="soft">${credit(L[0])}</figcaption>`;
+  box.innerHTML = `<button class="pic" aria-label="See photos of ${esc(s.name)}"><img alt="" src="${esc(L[0].i.small || src.replace('/960px-', '/330px-'))}"></button><figcaption class="soft"><button class="more">${L.length > 1 ? `See ${L.length} photos` : 'See the photo'}</button>. ${credit(L[0], true)}</figcaption>`;
   box.querySelector('img').onerror = () => none('The photo could not be loaded just now.');
-  box.firstElementChild.onclick = () => gallery(s, L);
+  box.querySelectorAll('button').forEach(b => { b.onclick = () => gallery(s, L); });
 }
 function gallery(s, L) {
   const d = document.createElement('dialog'); d.className = 'gallery'; d.setAttribute('aria-label', 'Photos of ' + s.name);
@@ -193,7 +197,7 @@ const findSite = s => 'https://www.google.com/search?q=' + encodeURIComponent(`$
 function drawSite(s) {
   const picked = s.reserve ? [] : birds.filter(b => b.sites.includes(s.id)), all = [...new Set([...picked, ...s.seen.map(([i]) => birds[i])])], now = all.filter(inMonth), later = all.filter(b => !inMonth(b));
   const near = [...sites, ...reserves].filter(o => o !== s).map(o => ({ o, d: Math.hypot(o.x - s.x, o.y - s.y) })).sort((a, b) => a.d - b.d).slice(0, 4);
-  $('pane').innerHTML = back + `<div class="sec"><h2 style="font-size:clamp(30px,4vw,42px)">${esc(s.name)}</h2>${PHOTOS ? '<figure class="shot" id="shot"><div class="wait"></div></figure>' : ''}<p>${esc(what(s))}, ${Z[s.zone].name}.</p><p>${s.reserve ? 'These birds have' : 'The birds this place is best for come first. The rest have'} been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.reserve && s.org !== 'PL' ? 'reserve' : 'site'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p><p>${LINKS[s.id] ? `<a href="${esc(LINKS[s.id])}">Visit the website</a> (${esc(host(LINKS[s.id]))}). Not working? <a href="${findSite(s)}">Search for it</a>` : `<a href="${findSite(s)}">Search for its website</a>`}</p><p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p><p><a href="${photosNear(s)}">See photos taken near here</a> on Wikimedia Commons</p></div>` +
+  $('pane').innerHTML = back + `<div class="sec"><div class="sitehead"><h2>${esc(s.name)}</h2>${PHOTOS ? '<figure class="shot" id="shot"><div class="wait"></div></figure>' : ''}</div><p>${esc(what(s))}, ${Z[s.zone].name}.</p><p>${s.reserve ? 'These birds have' : 'The birds this place is best for come first. The rest have'} been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.reserve && s.org !== 'PL' ? 'reserve' : 'site'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p><p>${LINKS[s.id] ? `<a href="${esc(LINKS[s.id])}">Visit the website</a> (${esc(host(LINKS[s.id]))}). Not working? <a href="${findSite(s)}">Search for it</a>` : `<a href="${findSite(s)}">Search for its website</a>`}</p><p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p><p><a href="${photosNear(s)}">See photos taken near here</a> on Wikimedia Commons</p></div>` +
     `<div class="wide"><h3>${st.month ? 'To look for in ' + MON[st.month - 1] : 'Birds to look for'}</h3>${now.length ? `<ul class="list">${now.map(card).join('')}</ul>` : '<p>No birds listed here for this month.</p>'}</div>` +
     (later.length ? `<div class="wide"><h3>At other times of year</h3><ul class="list">${later.map(card).join('')}</ul></div>` : '') +
     `<div class="wide"><h3>Nearest other places</h3><ul class="places">${near.map(({ o, d }) => `<li><a href="#at-${o.id}"><b>${esc(o.name)}</b><small class="soft">${mi(d / 1.609).replace('a', 'A')} in a straight line</small></a></li>`).join('')}</ul></div>`;
