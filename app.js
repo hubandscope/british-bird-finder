@@ -145,7 +145,7 @@ async function findShots(s) {
   let best = [], broke = null;
   try { for (const metres of [Math.min(5000, 1200 * (s.around || 1)), 6000]) {
     const q = new URLSearchParams({ action: 'query', format: 'json', formatversion: 2, origin: '*', generator: 'geosearch', ggscoord: `${s.lat}|${s.lon}`, ggsradius: metres, ggsnamespace: 6, ggslimit: 50, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: 960, iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl' });
-    const r = await fetch('https://commons.wikimedia.org/w/api.php?' + q, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('photo service ' + r.status);
+    const r = await fetch('https://commons.wikimedia.org/w/api.php?' + q, { signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error('photo service ' + r.status);
     const b = rankShots(s, (await r.json()).query?.pages || []); if (b.length && (!best.length || b[0].score > best[0].score)) best = b;
     if (best.length && best[0].score > 1) break;
   } } catch (e) { broke = e; }
