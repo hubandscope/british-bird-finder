@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-GB" data-gps>
+<html lang="en-GB" data-gps data-size="20">
 <head>
 <meta charset="utf-8">
 <title>Bird Finder: where to see British birds</title>
@@ -113,6 +113,7 @@ footer h2{font-size:26px;margin-bottom:14px}footer a{color:#fff}
 main{display:block;background:none}.layers button{font-size:14px;padding:0 10px}.map{position:relative;height:auto}.map svg{height:62vh;height:62svh}
 .find{grid-template-columns:1fr 1fr}.near{position:static}header{position:relative;z-index:6}.hits{left:16px;right:16px;top:auto;margin-top:4px}
 .top{grid-template-columns:1fr}.spot span{font-size:13px;padding:4px 8px}}
+#offline{position:fixed;z-index:30;left:12px;right:12px;bottom:12px;max-width:440px;margin:0 auto;background:#fff;color:#12282d;border-radius:12px;padding:16px 18px;box-shadow:0 6px 30px rgb(0 0 0/.4)}#offline[hidden]{display:none}#offline h2{font-size:21px;margin:0 0 6px}#offline p{margin:0 0 12px;font-size:15px;line-height:1.45}#offline div{display:flex;flex-wrap:wrap;gap:10px}#offline button,#mapm fieldset button{min-height:44px;border:1px solid #0f5b69;border-radius:8px;background:#fff;color:#0f5b69;font-weight:600;padding:0 16px}#offline button:first-child{background:#0f5b69;color:#fff}#offline progress{width:100%;height:12px;accent-color:#0f5b69;display:block}
 </style>
 </head>
 <body>
@@ -144,11 +145,13 @@ main{display:block;background:none}.layers button{font-size:14px;padding:0 10px}
 <p>Other reserves, forests, lakes and parks come from <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> and <a href="https://overturemaps.org/">Overture Maps</a>, so some smaller reserves are missing. Town positions are from OpenStreetMap too. This page is not made or endorsed by the RSPB, the Wildlife Trusts or WWT.</p>
 <p>Conservation status follows <a href="https://www.bto.org/our-work/science/publications/reports/birds-conservation-concern">Birds of Conservation Concern 5</a> and its <a href="https://hub.jncc.gov.uk/news/birds-of-conservation-concern-5-breeding-seabird-update">2024 seabird update</a>. Map outlines: Natural Earth. Photos: iNaturalist contributors, credited on each bird's page, cropped.</p>
 <p>The camera view works out what you point at on your phone, and no picture is saved or sent. It can be wrong, and it shows birds that use that kind of place, not birds it has seen. It uses DeepLab and TensorFlow.js by Google, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0 licence</a>.</p>
+<p>If you save Bird Finder for offline use, its files stay in this browser until you remove them with the Map button.</p>
 </div>
 </footer>
 <script src="data.js?v=60bbbba9"></script>
 <script src="reserves.js?v=1dc10655"></script>
 <script src="scenes.js?v=5fe43e15"></script>
-<script src="app.js?v=74276b81"></script>
+<script src="app.js?v=5bedd0cf"></script>
+<script src="offline.js?v=b48b82e7"></script>
 </body>
 </html>

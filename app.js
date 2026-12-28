@@ -256,7 +256,7 @@ svg.innerHTML = `<g id="tiles"></g><path class="other" d="${outline(other)}"/>` 
 // Town and village names, for bearings once zoomed in past the regions.
 let gz = null;
 function names(x0, y0, r, k, boxes) {
-  if (view.w > 60 || BASES[base].names) return '';
+  if (view.w > 60 || BASES[ground()].names) return '';
   if (!gz) { loadGaz().then(g => { if (!gz) { gz = g; drawPins(); } }).catch(() => {}); return ''; }
   const f = 13 * k, need = view.w > 35 ? 2 : 1, x1 = x0 + r.width * k, y1 = y0 + r.height * k; let out = '', n = 0;
   for (const t of gz.sorted) {
@@ -312,8 +312,14 @@ const BASES = {
 const TILES = 'gps' in document.documentElement.dataset, kept = new Map();
 let base = 'simple', wx = TILES;
 if (TILES) { base = 'streets'; try { const o = JSON.parse(localStorage.getItem('birdfinder-map') || '{}'); if (BASES[o.base]) base = o.base; wx = o.wx !== false; } catch {} }
+// With no connection the simple map is drawn instead, and the chosen background is tried again after a minute or when the connection returns.
+let off = TILES && !navigator.onLine, offAt = Date.now(), setBase = () => {};
+const ground = () => off ? 'simple' : base;
+const lost = v => { if (off === v) return; off = v; offAt = Date.now(); setBase(); drawPins(); wxNote(); };
+if (TILES) { addEventListener('offline', () => lost(true)); addEventListener('online', () => { wxFail = 0; lost(false); }); }
 function drawTiles(v) {
-  const b = BASES[base], r = svg.getBoundingClientRect(), g = $('tiles'); if (!r.width) return;
+  if (off && navigator.onLine && Date.now() - offAt > 6e4) { off = false; setBase(); }
+  const b = BASES[ground()], r = svg.getBoundingClientRect(), g = $('tiles'); if (!r.width) return;
   if (!b.urls.length) { if (kept.size) { kept.clear(); g.innerHTML = ''; } return; }
   const k = Math.max(v.w / r.width, v.h / r.height), z = Math.max(3, Math.min(b.max, Math.round(Math.log2(TURN / k / 256) + (devicePixelRatio > 1.4 ? .6 : 0)))), t = TURN / 2 ** z;
   const cx = v.x + v.w / 2 + OX, cy = v.y + v.h / 2 + OY, hw = r.width * k / 2, hh = r.height * k / 2, need = new Set();
@@ -321,11 +327,11 @@ function drawTiles(v) {
     const id = [base, layer, z, x, y].join('/'); need.add(id); if (kept.has(id)) continue;
     const e = document.createElementNS('http://www.w3.org/2000/svg', 'image'); kept.set(id, e);
     e.setAttribute('x', x * t - OX); e.setAttribute('y', y * t - OY); e.setAttribute('width', t * 1.002); e.setAttribute('height', t * 1.002); e.dataset.layer = layer;
-    e.onload = e.onerror = () => { e.done = true; tidy(); }; e.setAttribute('href', url(z, x, y));
+    e.onload = () => { e.done = true; tidy(); }; e.onerror = () => { e.done = e.bad = true; tidy(); }; e.setAttribute('href', url(z, x, y));
     const above = [...g.children].find(o => o.dataset.layer > layer); g.insertBefore(e, above || null);
   } });
   // Old tiles stay underneath until every new one has arrived, so the map never flashes blank.
-  function tidy() { if (drawTiles.need !== need || ![...need].every(i => kept.get(i)?.done)) return; for (const [i, e] of kept) if (!need.has(i)) { e.remove(); kept.delete(i); } }
+  function tidy() { if (drawTiles.need !== need || ![...need].every(i => kept.get(i)?.done)) return; if (need.size && [...need].every(i => kept.get(i).bad)) return void setTimeout(() => lost(true)); for (const [i, e] of kept) if (!need.has(i)) { e.remove(); kept.delete(i); } }
   drawTiles.need = need; tidy();
 }
 // Weather for being out looking at birds: the daylight still to come today, or tomorrow's once it is dark. Places share a forecast for each square of about 15 miles.
@@ -333,7 +339,7 @@ const WX = { good: ['Good', '#5fe39a'], fair: ['Mixed', '#f2c230'], poor: ['Poor
 const wxKey = s => [Math.round(s.lat / wxStep) * wxStep, Math.round(s.lon / wxStep) * wxStep].join(',');
 let wxBusy = false, wxFail = 0, wxTry = 0;
 const wxOf = s => { const w = wxAt[wxKey(s)]; return w && Date.now() - w.at < 36e5 ? w : null; };
-const half = (s, r) => { const w = wxOf(s); return `<path class="wx" d="M${s.x},${s.y - r}A${r},${r} 0 0 0 ${s.x},${s.y + r}Z" style="fill:${w ? WX[w.kind][1] : '#b9c4c4'}"/>`; };
+const half = (s, r) => { const w = wxOf(s); if (off && !w) return ''; return `<path class="wx" d="M${s.x},${s.y - r}A${r},${r} 0 0 0 ${s.x},${s.y + r}Z" style="fill:${w ? WX[w.kind][1] : '#b9c4c4'}"/>`; };
 function wxRead(h) {
   const now = Date.now() / 1000, T = h.time, rest = T.map((t, i) => i).filter(i => T[i] + 3600 > now && h.is_day[i]); if (!rest.length) return null;
   const day = T[rest[0]], hrs = rest.filter(i => T[i] - day < 57600), max = k => Math.max(...hrs.map(i => h[k][i])), n = hrs.length;
@@ -358,7 +364,7 @@ function wxView() {
 function wxNote() {
   const e = $('wxnote'); if (!e) return; e.hidden = !wx; if (!wx) return;
   const some = Object.values(wxAt)[0];
-  e.innerHTML = view.w >= 130 ? 'Zoom in to see the weather on each place.' : Date.now() - wxFail < 6e4 ? 'The weather did not load. Try again in a minute.' : `<b>Left half: weather ${some ? some.day : 'today'}</b>` + Object.values(WX).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+  e.innerHTML = off ? (navigator.onLine ? 'The detailed map did not load, so this is the simple map.' : 'No connection, so this is the simple map without weather.') : view.w >= 130 ? 'Zoom in to see the weather on each place.' : Date.now() - wxFail < 6e4 ? 'The weather did not load. Try again in a minute.' : `<b>Left half: weather ${some ? some.day : 'today'}</b>` + Object.values(WX).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
 }
 const wxShort = w => `<i style="background:${WX[w.kind][1]}"></i><span><b>${WX[w.kind][0]} weather ${w.day}</b> ${w.hi}°C, wind ${w.wind} mph, rain ${w.rain}%</span>`;
 const wxLine = w => `<b>Weather ${w.day}: ${{ good: 'good for birdwatching', fair: 'mixed', poor: 'poor for birdwatching' }[w.kind]}.</b> ${w.lo === w.hi ? w.hi : w.lo + ' to ' + w.hi}°C, wind up to ${w.wind} mph, rain chance up to ${w.rain}%${w.fog ? ', mist or fog likely' : ''}. <small class="soft" style="display:inline">Daylight hours, from <a href="https://open-meteo.com/">Open-Meteo</a></small>`;
@@ -446,7 +452,7 @@ if (TILES) {
   const b = document.createElement('button'), m = document.createElement('div'); b.textContent = 'Map'; b.id = 'mapb'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', 'mapm'); m.id = 'mapm'; m.hidden = true;
   m.innerHTML = `<fieldset><legend>Background</legend>${Object.entries(BASES).map(([k, o]) => `<label><input type="radio" name="base" value="${k}"${k === base ? ' checked' : ''}>${o.name}</label>`).join('')}</fieldset><fieldset><legend>On the places</legend><label><input type="checkbox" id="wxon"${wx ? ' checked' : ''}>Weather</label></fieldset>`;
   $('me').after(b); $('key').parentNode.append(m); const n = document.createElement('p'), c = document.createElement('p'); n.id = 'wxnote'; n.setAttribute('aria-live', 'polite'); c.id = 'credit'; $('key').parentNode.append(n, c);
-  const set = () => { svg.dataset.base = base; c.innerHTML = BASES[base].credit || ''; c.hidden = !c.innerHTML; };
+  const set = setBase = () => { svg.dataset.base = ground(); c.innerHTML = BASES[ground()].credit || ''; c.hidden = !c.innerHTML; };
   const shut = () => { m.hidden = true; b.setAttribute('aria-expanded', 'false'); };
   b.onclick = () => { m.hidden = !m.hidden; b.setAttribute('aria-expanded', !m.hidden); if (!m.hidden) m.querySelector(':checked').focus(); };
   m.onchange = e => { if (e.target.name === 'base') base = e.target.value; else wx = e.target.checked; try { localStorage.setItem('birdfinder-map', JSON.stringify({ base, wx })); } catch {} set(); drawPins(); };
