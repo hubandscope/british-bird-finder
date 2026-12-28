@@ -3,7 +3,9 @@ const { birds, sites, zones, other } = window.DATA, SC = window.SCENES;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const ORG = { RSPB: ['RSPB', '#1b4fd0'], WT: ['Wildlife Trusts', '#7a1fa8'], WWT: ['Wetland Trust (WWT)', '#d3145a'], LNR: ['National and Local Reserves', '#0b7a3b'], PL: ['Forests, lakes and parks', '#8a4a00'] };
-const reserves = window.RESERVES.map(([id, name, org, zone, lat, lon, x, y, total, seen, trust, lnr, note, around = 1]) => ({ lnr: !!lnr, also: ['', 'Local', 'National', 'National and Local'][lnr || 0], around, note, id, name, org, zone, lat, lon, x, y, total, trust, reserve: true, seen: seen ? seen.split(' ').map(p => p.split(':').map(Number)) : [] }));
+const pairs = t => t ? t.split(' ').map(p => p.split(':').map(Number)) : [];
+sites.forEach(s => { s.seen = pairs(s.seen); });
+const reserves = window.RESERVES.map(([id, name, org, zone, lat, lon, x, y, total, seen, trust, lnr, note, around = 1]) => ({ lnr: !!lnr, also: ['', 'Local', 'National', 'National and Local'][lnr || 0], around, note, id, name, org, zone, lat, lon, x, y, total, trust, reserve: true, seen: pairs(seen) }));
 const by = list => Object.fromEntries(list.map(x => [x.id, x]));
 const B = by(birds), S = { ...by(reserves), ...by(sites) }, Z = by(zones);
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -156,9 +158,9 @@ function gallery(s, L) {
 }
 
 function drawSite(s) {
-  const all = s.reserve ? s.seen.map(([i]) => birds[i]) : birds.filter(b => b.sites.includes(s.id)), now = all.filter(inMonth), later = all.filter(b => !inMonth(b));
+  const picked = s.reserve ? [] : birds.filter(b => b.sites.includes(s.id)), all = [...new Set([...picked, ...s.seen.map(([i]) => birds[i])])], now = all.filter(inMonth), later = all.filter(b => !inMonth(b));
   const near = [...sites, ...reserves].filter(o => o !== s).map(o => ({ o, d: Math.hypot(o.x - s.x, o.y - s.y) })).sort((a, b) => a.d - b.d).slice(0, 4);
-  $('pane').innerHTML = back + `<div class="sec"><h2 style="font-size:clamp(30px,4vw,42px)">${esc(s.name)}</h2>${PHOTOS ? '<figure class="shot" id="shot"><div class="wait"></div></figure>' : ''}<p>${esc(what(s))}, ${Z[s.zone].name}.</p>${s.reserve ? `<p>These birds have been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.org === 'PL' ? 'site' : 'reserve'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p>` : ''}<p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p><p><a href="${photosNear(s)}">See photos taken near here</a> on Wikimedia Commons</p></div>` +
+  $('pane').innerHTML = back + `<div class="sec"><h2 style="font-size:clamp(30px,4vw,42px)">${esc(s.name)}</h2>${PHOTOS ? '<figure class="shot" id="shot"><div class="wait"></div></figure>' : ''}<p>${esc(what(s))}, ${Z[s.zone].name}.</p><p>${s.reserve ? 'These birds have' : 'The birds this place is best for come first. The rest have'} been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.reserve && s.org !== 'PL' ? 'reserve' : 'site'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p><p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p><p><a href="${photosNear(s)}">See photos taken near here</a> on Wikimedia Commons</p></div>` +
     `<div class="wide"><h3>${st.month ? 'To look for in ' + MON[st.month - 1] : 'Birds to look for'}</h3>${now.length ? `<ul class="list">${now.map(card).join('')}</ul>` : '<p>No birds listed here for this month.</p>'}</div>` +
     (later.length ? `<div class="wide"><h3>At other times of year</h3><ul class="list">${later.map(card).join('')}</ul></div>` : '') +
     `<div class="wide"><h3>Nearest other places</h3><ul class="places">${near.map(({ o, d }) => `<li><a href="#at-${o.id}"><b>${esc(o.name)}</b><small class="soft">${mi(d / 1.609).replace('a', 'A')} in a straight line</small></a></li>`).join('')}</ul></div>`;
