@@ -13,8 +13,9 @@ const PLACE = {
 const NAME = { top: 'Treetop', mid: 'Outer branches', trunk: 'Trunk', bush: 'Bushes', grass: 'Open grass', ground: 'Ground', sky: 'Sky', building: 'Building', post: 'Posts and wires', water: 'Water', sand: 'Shore', rock: 'Rocks', hill: 'Hillside', hedge: 'Hedge', garden: 'Garden', reeds: 'Reedbed', stream: 'Stony stream', mud: 'Mudflats', marsh: 'Marsh and lagoon', cliff: 'Cliff ledges', heather: 'Heather', gorse: 'Gorse' };
 
 const CSS = `.ar{position:fixed;inset:0;z-index:50;background:#0d1c20;color:#fff;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto}
-.ar video,.ar canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}.ar canvas{object-fit:fill;opacity:.38}
-.ar .view{position:relative;overflow:hidden}.ar .bar{position:absolute;left:10px;right:10px;top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;justify-content:space-between;z-index:2}
+.ar video,.ar canvas{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;object-fit:cover;pointer-events:none}.ar canvas{object-fit:fill;opacity:.38}
+.ar .view{position:relative;overflow:hidden;touch-action:none}
+.ar .zoomer{position:absolute;right:10px;bottom:28px;z-index:2;display:flex;align-items:center;background:#fff;color:#12282d;border-radius:22px;font-weight:700}.ar .zoomer button{width:44px;height:44px;border:0;background:none;font-size:22px;border-radius:22px}.ar .zoomer button:disabled{opacity:.35}.ar .zoomer output{min-width:38px;text-align:center;font-size:15px}.ar .bar{position:absolute;left:10px;right:10px;top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;justify-content:space-between;z-index:2}
 .ar .bar select,.ar .bar button{height:44px;border:0;border-radius:8px;background:#fff;color:#12282d;font-weight:600;font-size:16px;padding:0 12px;max-width:72%}
 .ar .aim{position:absolute;width:56px;height:56px;margin:-28px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 1.5px #12282d,inset 0 0 0 1.5px #12282d;pointer-events:none}
 .ar .tag{position:absolute;left:0;top:0;border:0;background:none;padding:6px;min-height:44px;min-width:44px;display:grid;place-items:center;transition:transform .25s linear}
@@ -28,6 +29,8 @@ const CSS = `.ar{position:fixed;inset:0;z-index:50;background:#0d1c20;color:#fff
 @media(orientation:landscape){.ar{grid-template:minmax(0,1fr)/minmax(0,1fr) 340px}.ar .sheet{border-radius:0;margin:0;overflow-y:auto}.ar ul{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.ar .tag{transition:none}}`;
 
+let zoom = 1; // 1 to MAX_ZOOM; a zoomed view covers a smaller angle
+const MAX_ZOOM = 6;
 // ---- Reading the grid. at(x, y) is 0..80 in both directions. ----
 const kindAt = (m, x, y) => KIND[m[y * G + x]];
 function around(m, cx, cy, r = 5) { // the commonest thing near a point, thin branches counting extra over sky
@@ -80,7 +83,7 @@ function partOf(b, trunk, x, y, up, open) {
   if (!trunk && b.y0 > 8 && h < 30 && wide > h * 1.25 && (up === null || up < 8)) return 'bush';
   if (b.y0 > 3) return (y - b.y0) / h < .3 ? 'top' : 'mid';
   if (up === null) return 'mid';
-  const e = up + (G / 2 - y) * .7; return e > 32 ? 'top' : e > 8 || open ? 'mid' : 'bush'; // leaves filling the view at head height or below are a bush or hedge
+  const e = up + (G / 2 - y) * .7 / zoom; return e > 32 ? 'top' : e > 8 || open ? 'mid' : 'bush'; // leaves filling the view at head height or below are a bush or hedge
 }
 function read(m, ax, ay, up, woods = true) { // what is under the ring, plus labels for the other things in view
   let sky = 0; for (const c of m) if (c === 3) sky++; const open = sky > G * G * .06; // sky showing between the leaves
@@ -132,7 +135,7 @@ window.CAMERA = {
     if (!document.getElementById('arcss')) { const s = document.createElement('style'); s.id = 'arcss'; s.textContent = CSS; document.head.append(s); }
     const el = document.createElement('div'); el.className = 'ar'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Camera view');
     el.innerHTML = `<div class="view"><video playsinline muted autoplay></video><canvas width="${G}" height="${G}"></canvas><div class="tags"></div><div class="aim" hidden></div>
-      <div class="bar"><select aria-label="What kind of place are you in?">${Object.entries(PLACE).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('')}</select><button data-close>Close</button></div><div class="note" role="status"></div></div>
+      <div class="bar"><select aria-label="What kind of place are you in?">${Object.entries(PLACE).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('')}</select><button data-close>Close</button></div><div class="note" role="status"></div><div class="zoomer" role="group" aria-label="Zoom" hidden><button data-zoom="-1" aria-label="Zoom out">−</button><output>1x</output><button data-zoom="1" aria-label="Zoom in">+</button></div></div>
       <div class="sheet"><h2></h2><ul></ul><div class="fix" role="group" aria-label="Pick what you are looking at"></div></div>`;
     document.body.append(el); document.documentElement.style.overflow = 'hidden';
     const $ = s => el.querySelector(s), video = $('video'), mask = $('canvas'), view = $('.view'), note = $('.note'); $('select').value = place;
@@ -150,20 +153,42 @@ window.CAMERA = {
       const keys = ['top', 'mid', 'trunk', 'bush', ...Object.keys(PLACE[place].extra), 'grass', 'ground', 'water', 'building', 'post', 'rock', 'sky'], left = $('.fix').scrollLeft;
       $('.fix').innerHTML = (pinned && stream ? '<button data-live>Back to live</button>' : '') + keys.map(x => `<button data-k="${x}" aria-pressed="${x === k}">${NAME[x]}</button>`).join(''); $('.fix').scrollLeft = pinned ? 0 : left;
     }
+    // Zoom: the phone's own camera zoom does as much as it can, and the rest enlarges the picture on screen.
+    let lens = 1, busy = false; zoom = 1;
+    async function setLens() {
+      const t = stream && stream.getVideoTracks()[0], c = t && t.getCapabilities ? t.getCapabilities().zoom : null; if (!c || !(c.max > 1) || busy) return;
+      busy = true;
+      try { for (let want; (want = Math.max(1, c.min, Math.min(c.max, zoom))) !== lens;) { await t.applyConstraints({ advanced: [{ zoom: want }] }); lens = want; } } catch { lens = 1; }
+      busy = false; layout();
+    }
+    function setZoom(z) {
+      zoom = Math.max(1, Math.min(MAX_ZOOM, z)); $('.zoomer output').textContent = (zoom < 9.95 ? Math.round(zoom * 10) / 10 : Math.round(zoom)) + 'x';
+      $('[data-zoom="-1"]').disabled = zoom <= 1; $('[data-zoom="1"]').disabled = zoom >= MAX_ZOOM; votes = []; $('.tags').innerHTML = ''; mask.width = G; layout(); setLens();
+    }
     const frame = () => { // the square of the picture that is read, and where it sits on screen
-      const W = view.clientWidth, H = view.clientHeight, vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), side = Math.min(vw, vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2, ay = H * .48;
+      const W = view.clientWidth, H = view.clientHeight, vw = video.videoWidth, vh = video.videoHeight, d = Math.max(1, zoom / lens), fit = Math.max(W / vw, H / vh), s = fit * d, side = Math.min(vw, vh) / d, ay = H * .48;
+      const ox = (W - vw * s) / 2, oy = ay - (ay - (H - vh * fit) / 2) * d; // enlarge around the ring
       const sx = (vw - side) / 2, sy = Math.max(0, Math.min(vh - side, (ay - oy) / s - side / 2));
-      return { W, H, ay, side, sx, sy, px: x => ox + (sx + (x + .5) / G * side) * s, py: y => oy + (sy + (y + .5) / G * side) * s, gx: p => Math.round(((p - ox) / s - sx) / side * G - .5), gy: p => Math.round(((p - oy) / s - sy) / side * G - .5), size: side * s };
+      return { W, H, ay, side, sx, sy, ox, oy, s, vw, vh, px: x => ox + (sx + (x + .5) / G * side) * s, py: y => oy + (sy + (y + .5) / G * side) * s, gx: p => Math.round(((p - ox) / s - sx) / side * G - .5), gy: p => Math.round(((p - oy) / s - sy) / side * G - .5), size: side * s };
     };
+    function layout() { if (!video.videoWidth) return; const f = frame(); Object.assign(video.style, { left: f.ox + 'px', top: f.oy + 'px', width: f.vw * f.s + 'px', height: f.vh * f.s + 'px' }); }
+    video.addEventListener('loadedmetadata', () => { $('.zoomer').hidden = false; setZoom(1); }); video.addEventListener('resize', layout);
+    const watchSize = new ResizeObserver(layout); watchSize.observe(view);
+    const fingers = new Map(); let pinch = null;
+    const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    view.addEventListener('pointerdown', e => { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = fingers.size === 2 ? { d: spread(), z: zoom } : null; });
+    view.addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pinch && fingers.size === 2) setZoom(pinch.z * spread() / Math.max(20, pinch.d)); });
+    const lift = e => { fingers.delete(e.pointerId); pinch = null; };
+    addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
     const clampG = v => Math.max(0, Math.min(G - 1, v));
     function paint(m, f, r) {
       const c = mask.getContext('2d'), im = c.createImageData(G, G), kind = { top: 'tree', mid: 'tree', trunk: 'tree' }[now] || now;
       for (let i = 0; i < G * G; i++) { const k = KIND[m[i]]; if (k && (k === kind || (now === 'bush' && k === 'tree' && kindAt(m, clampG(f.gx(f.W / 2)), clampG(f.gy(f.ay))) === 'tree'))) { im.data[i * 4] = 240; im.data[i * 4 + 1] = 117; im.data[i * 4 + 2] = 42; im.data[i * 4 + 3] = 255; } }
-      c.putImageData(im, 0, 0); Object.assign(mask.style, { inset: 'auto', left: f.px(-.5) + 'px', top: f.py(-.5) + 'px', width: f.size + 'px', height: f.size + 'px' });
+      c.putImageData(im, 0, 0); Object.assign(mask.style, { left: f.px(-.5) + 'px', top: f.py(-.5) + 'px', width: f.size + 'px', height: f.size + 'px' });
       const seen = new Set(), used = [];
       for (const t of r.tags) {
         if (!spots(t.k).length) continue; let b = $(`.tag[data-k="${t.k}"]`);
-        const half = NAME[t.k].length * 4 + 18, x = Math.max(half, Math.min(f.W - half, f.px(t.x))), py = Math.max(84, Math.min(f.H - 48, f.py(t.y))), y = Math.abs(x - f.W / 2) < half + 30 && Math.abs(py - f.ay) < 46 ? f.ay + 50 : py; // keep the ring clear
+        const half = NAME[t.k].length * 4 + 18, x = Math.max(half, Math.min(f.W - half, f.px(t.x))), py = Math.max(84, Math.min(f.H - (f.px(t.x) + half > f.W - 150 ? 92 : 48), f.py(t.y))), y = Math.abs(x - f.W / 2) < half + 30 && Math.abs(py - f.ay) < 46 ? f.ay + 50 : py; // keep the ring clear
         if (used.some(u => Math.abs(u[0] - x) < u[2] + half && Math.abs(u[1] - y) < 34)) continue; used.push([x, y, half]); seen.add(t.k);
         if (!b) { b = document.createElement('button'); b.className = 'tag'; b.dataset.k = t.k; b.innerHTML = `<span>${NAME[t.k]}</span>`; $('.tags').append(b); }
         b.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`; b.setAttribute('aria-pressed', t.k === (pinned || now));
@@ -173,8 +198,9 @@ window.CAMERA = {
     async function loop() {
       if (dead) return;
       if (!document.hidden && video.readyState > 1 && video.videoWidth) try {
-        const f = frame(); sc.drawImage(video, f.sx, f.sy, f.side, f.side, 0, 0, SIZE, SIZE);
+        const z0 = zoom, f = frame(); sc.drawImage(video, f.sx, f.sy, f.side, f.side, 0, 0, SIZE, SIZE);
         const m = await classify(small); if (dead) return;
+        if (z0 !== zoom) { timer = setTimeout(loop, 30); return; } // zoomed while reading, so this answer is for the old view
         const r = read(m, clampG(f.gx(f.W / 2)), clampG(f.gy(f.ay)), up, place === 'land');
         votes = [...votes, r.k].slice(-4); const n = {}; votes.forEach(v => n[v] = (n[v] || 0) + 1); const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
         if (n[top] > 1 || votes.length < 2) now = top === 'null' ? null : top;
@@ -184,13 +210,13 @@ window.CAMERA = {
     }
     const tilt = e => { if (e.beta === null) return; const R = Math.PI / 180; up = Math.asin(Math.max(-1, Math.min(1, -Math.cos(e.beta * R) * Math.cos(e.gamma * R)))) / R; };
     const key = e => { if (e.key === 'Escape') app.close(); };
-    ui = { stop() { dead = true; clearTimeout(timer); removeEventListener('deviceorientation', tilt); removeEventListener('keydown', key); if (stream) stream.getTracks().forEach(t => t.stop()); el.remove(); document.documentElement.style.overflow = ''; ui = null; } };
+    ui = { stop() { dead = true; clearTimeout(timer); removeEventListener('deviceorientation', tilt); removeEventListener('pointerup', lift); removeEventListener('pointercancel', lift); watchSize.disconnect(); removeEventListener('keydown', key); if (stream) stream.getTracks().forEach(t => t.stop()); el.remove(); document.documentElement.style.overflow = ''; ui = null; } };
     addEventListener('deviceorientation', tilt); addEventListener('keydown', key);
     $('select').onchange = e => { place = e.target.value; try { localStorage.setItem('birdfinder-place', place); } catch {} pinned = null; sheet(); };
-    el.onclick = e => { const k = e.target.closest('[data-k]'); if (e.target.closest('[data-close]')) return app.close(); if (e.target.closest('[data-live]')) pinned = null; else if (k) pinned = k.dataset.k; else return; sheet(); el.querySelectorAll('.tag').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === (pinned || now))); };
+    el.onclick = e => { const k = e.target.closest('[data-k]'); if (e.target.closest('[data-close]')) return app.close(); const zb = e.target.closest('[data-zoom]'); if (zb) return setZoom(zb.dataset.zoom > 0 ? zoom * 1.5 : zoom / 1.5); if (e.target.closest('[data-live]')) pinned = null; else if (k) pinned = k.dataset.k; else return; sheet(); el.querySelectorAll('.tag').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === (pinned || now))); };
     $('[data-close]').focus(); sheet();
     say('Allow the camera when your phone asks. Pictures stay on your phone.');
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } } }); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } }); }
     catch (e) { if (!dead) say(e.name === 'NotAllowedError' ? 'The camera is blocked for this site. Allow it in your browser settings and open this again, or pick what you see below.' : 'No camera could be opened. Pick what you see below instead.'); return; }
     if (dead) return stream.getTracks().forEach(t => t.stop());
     video.srcObject = stream; video.play().catch(() => {});

@@ -2,8 +2,8 @@
 const { birds, sites, zones, other } = window.DATA, SC = window.SCENES;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
-const ORG = { RSPB: ['RSPB', '#1b4fd0'], WT: ['Wildlife Trusts', '#7a1fa8'], WWT: ['Wetland Trust (WWT)', '#d3145a'], LNR: ['Local Nature Reserves', '#0b7a3b'] };
-const reserves = window.RESERVES.map(([id, name, org, zone, lat, lon, x, y, total, seen, trust, lnr, note]) => ({ lnr: !!lnr, note, id, name, org, zone, lat, lon, x, y, total, trust, reserve: true, seen: seen ? seen.split(' ').map(p => p.split(':').map(Number)) : [] }));
+const ORG = { RSPB: ['RSPB', '#1b4fd0'], WT: ['Wildlife Trusts', '#7a1fa8'], WWT: ['Wetland Trust (WWT)', '#d3145a'], LNR: ['National and Local Reserves', '#0b7a3b'], PL: ['Forests, lakes and parks', '#8a4a00'] };
+const reserves = window.RESERVES.map(([id, name, org, zone, lat, lon, x, y, total, seen, trust, lnr, note, around = 1]) => ({ lnr: !!lnr, also: ['', 'Local', 'National', 'National and Local'][lnr || 0], around, note, id, name, org, zone, lat, lon, x, y, total, trust, reserve: true, seen: seen ? seen.split(' ').map(p => p.split(':').map(Number)) : [] }));
 const by = list => Object.fromEntries(list.map(x => [x.id, x]));
 const B = by(birds), S = { ...by(reserves), ...by(sites) }, Z = by(zones);
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -33,9 +33,9 @@ const size = c => c < 12 ? 'smaller than a robin' : c < 17 ? 'about robin-sized'
 const pic = b => `<span class="pic" aria-hidden="true" style="background-position:${-84 * (b.thumb % 10)}px ${-84 * Math.floor(b.thumb / 10)}px"></span>`;
 const spotName = s => { const [h, k] = s.split('.'); return SC[h].spots[k][2]; };
 const card = b => `<li><a href="#${b.id}">${pic(b)}<span><b>${esc(b.name)}</b><small>${b.spots.filter(s => !st.hab || s.startsWith(st.hab)).concat(b.spots).filter((s, i, a) => a.indexOf(s) === i).slice(0, 2).map(spotName).join(', ')}</small>${st.region && b.zones[st.region] === 1 ? '<small>Scarce or local here</small>' : ''}${st.q && !inMonth(b) ? `<small>Hard to find in ${MON[st.month - 1]}</small>` : ''}</span></a></li>`;
-const orgName = s => s.org === 'WT' ? s.trust || 'Wildlife Trust reserve' : { RSPB: 'RSPB reserve', WWT: 'WWT wetland centre', LNR: 'Local Nature Reserve' }[s.org];
+const orgName = s => s.org === 'WT' ? s.trust || 'Wildlife Trust reserve' : s.org === 'PL' || (s.org === 'LNR' && s.trust) ? s.trust : { RSPB: 'RSPB reserve', WWT: 'WWT wetland centre', LNR: 'Local Nature Reserve' }[s.org];
 const shown = s => !st.off[s.org] || (s.lnr && !st.off.LNR);
-const what = s => s.reserve ? orgName(s) + (s.lnr ? ', also a Local Nature Reserve' : '') + (s.note ? ' (' + s.note + ')' : '') : s.what + (s.org ? ' (' + { RSPB: 'RSPB', WT: 'Wildlife Trust', WWT: 'WWT' }[s.org] + ')' : '');
+const what = s => s.reserve ? orgName(s) + (s.lnr ? `, also a ${s.also} Nature Reserve` : '') + (s.note ? ' (' + s.note + ')' : '') : s.what + (s.org ? ' (' + { RSPB: 'RSPB', WT: 'Wildlife Trust', WWT: 'WWT' }[s.org] + ')' : '');
 const miles = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / 1.609;
 const mi = d => d < 1.5 ? 'about a mile' : `about ${Math.round(d)} miles`;
 const place = s => `<li><a href="#at-${s.id}"><b>${esc(s.name)}</b><small class="soft">${esc(what(s))}${st.home ? `, ${mi(miles(s, st.home))} from you` : ''}</small></a></li>`;
@@ -48,14 +48,14 @@ const scene = (h, on, live) => `<div class="scene"><svg viewBox="0 0 480 300" ar
 function drawList() {
   const L = matches(), q = plain(st.q);
   const all = [...sites, ...reserves], P = q ? all.filter(s => plain(s.name + ' ' + what(s)).includes(q)).sort((a, b) => plain(b.name).includes(q) - plain(a.name).includes(q)).slice(0, 120) : st.region ? sites.filter(s => s.zone === st.region) : [];
-  const more = !q && st.region ? ['RSPB', 'WWT', 'WT', 'LNR'].map(o => [o, reserves.filter(s => s.zone === st.region && s.org === o)]).filter(([, l]) => l.length) : [];
+  const more = !q && st.region ? ['PL', 'RSPB', 'WWT', 'WT', 'LNR'].map(o => [o, reserves.filter(s => s.zone === st.region && s.org === o)]).filter(([, l]) => l.length) : [];
   const where = [q ? `“${esc(st.q.trim())}”` : '', !q && st.region ? Z[st.region].name : '', !q && st.month ? MON[st.month - 1] : ''].filter(Boolean).join(', ');
   const tabs = [['', 'All habitats'], ...Object.entries(SC).map(([k, v]) => [k, v.name])];
   $('pane').innerHTML = (!q && st.near ? `<div class="wide"><h3>Nearest to ${esc(st.home.name)}</h3><ul class="places">${nearest().map(place).join('')}</ul></div>` : '') + (q ? '' : `<div class="tabs" role="group" aria-label="Habitat">${tabs.map(([k, n]) => `<button data-hab="${k}" aria-pressed="${st.hab === k}">${n}</button>`).join('')}</div>` + (st.hab ? scene(st.hab, st.spot ? [st.spot] : [], true) : '')) +
     `<div class="count"><h2>${L.length} ${L.length === 1 ? 'bird' : 'birds'}${st.spot && !q ? ': ' + SC[st.hab].spots[st.spot][2].toLowerCase() : ''}</h2><span class="soft">${where}</span></div>` +
     (L.length ? `<ul class="list">${L.map(card).join('')}</ul>` : `<p>${P.length ? 'No bird has that name, but these places match.' : 'Nothing matches. Try any month, another part of the scene, or all of the UK.'}</p>`) +
     (P.length ? `<div class="wide"><h3>${q ? 'Places' : 'Places to go in ' + Z[st.region].name}</h3><ul class="places">${P.map(place).join('')}</ul></div>` : '') +
-    more.map(([o, l]) => `<details class="cal"${l.length < 13 ? ' open' : ''}><summary>${o === 'LNR' ? 'Local Nature Reserves' : o === 'WT' ? 'Wildlife Trust reserves' : o === 'RSPB' ? 'More RSPB reserves' : 'More WWT wetland centres'} (${l.length})</summary><ul class="places">${l.sort((a, b) => a.name.localeCompare(b.name)).map(place).join('')}</ul></details>`).join('');
+    more.map(([o, l]) => `<details class="cal"${l.length < 13 ? ' open' : ''}><summary>${o === 'LNR' ? 'National and Local Nature Reserves' : o === 'PL' ? 'Forests, lakes, country parks and headlands' : o === 'WT' ? 'Wildlife Trust reserves' : o === 'RSPB' ? 'More RSPB reserves' : 'More WWT wetland centres'} (${l.length})</summary><ul class="places">${l.sort((a, b) => a.name.localeCompare(b.name)).map(place).join('')}</ul></details>`).join('');
 }
 
 const back = '<div><a class="btn" href="#birds" style="display:inline-flex;align-items:center;text-decoration:none">Back to the list</a></div>';
@@ -96,13 +96,52 @@ function drawBird(b) {
   ${b.prot ? '<p class="warn">This bird has extra legal protection when nesting in Great Britain. Disturbing it at or near an active nest is an offence, so watch from a distance.</p>' : ''}`;
   setLife(b);
 }
+// A photo of the place, on the website only: Claude artifact pages may not load pictures from other sites.
+// The visitor's browser asks Wikimedia Commons for free-to-use photos taken near the place, then the best match is shown.
+const PHOTOS = 'gps' in document.documentElement.dataset, shots = new Map();
+const photosNear = s => `https://commons.wikimedia.org/w/index.php?ns6=1&search=${encodeURIComponent(`nearcoord:${Math.max(2, s.around || 1)}km,${s.lat},${s.lon}`)}`;
+const GOOD = /\b(views?|lake|loch|lough|llyn|reservoir|water|woods?|woodland|forest|trees?|path|track|marsh|fen|reedbeds?|beach|cliffs?|hide|shore|moor|heath|reserve|river|stream|pond|pools?|meadow|estuary|island|dunes|hill|valley|bay|saltmarsh|mudflats|landscape|coast|headland|park)\b/i;
+const BAD = /\b(church|chapel|house|cottage|road|street|bus|train|station|railway|locomotive|signs?|signpost|map|plaque|pub|inn|hotel|school|memorial|grave|stone|post ?box|trig|car park|junction|lane|bridge|coin|brooch|finds?|diagram|logo|portrait|people|wedding|football|building|toilets?|gate|farm|interior|statue|ship|aircraft|bench mark|benchmark|fung\w+|moth|beetle|spider|flowers?|insect|fly)\b/i;
+function bestShot(s, pages) {
+  const words = fold(s.name).split(' ').filter(w => w.length > 3 && !GOOD.test(w) && !/^(national|local|nature|reserve|country|north|south|east|west|upper|lower|great|little)$/.test(w));
+  return pages.map(p => {
+    const i = p.imageinfo && p.imageinfo[0]; if (!i || i.mime !== 'image/jpeg' || i.width < 600 || i.width < i.height * 1.15 || i.width > i.height * 2.6) return null;
+    const title = p.title.replace(/^File:|\.jpe?g$/gi, '').replace(/\s*-?\s*geograph\.org\.uk.*$/i, '').replace(/_/g, ' ').trim(), t = fold(title);
+    const named = words.length ? words.filter(w => t.includes(w)).length / words.length : 0;
+    return { title, i, page: i.descriptionurl, named, score: named * 6 + (GOOD.test(title) ? 2.5 : 0) - (BAD.test(title) ? 4 : 0) - (p.index || 0) / 25 };
+  }).filter(Boolean).sort((a, b) => b.score - a.score)[0] || null;
+}
+async function findShot(s) {
+  if (shots.has(s.id)) return shots.get(s.id);
+  let best = null;
+  for (const metres of [Math.min(5000, 1200 * (s.around || 1)), 6000]) {
+    const q = new URLSearchParams({ action: 'query', format: 'json', formatversion: 2, origin: '*', generator: 'geosearch', ggscoord: `${s.lat}|${s.lon}`, ggsradius: metres, ggsnamespace: 6, ggslimit: 50, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: 960, iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl' });
+    const r = await fetch('https://commons.wikimedia.org/w/api.php?' + q, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('photo service ' + r.status);
+    const b = bestShot(s, (await r.json()).query?.pages || []); if (b && (!best || b.score > best.score)) best = b;
+    if (best && best.score > 1) break;
+  }
+  shots.set(s.id, best); return best;
+}
+async function showShot(s) {
+  const box = $('shot'); if (!box) return;
+  box.innerHTML = '<div class="wait"></div>';
+  let b = null, failed = false; try { b = await findShot(s); } catch { failed = true; }
+  if (st.site !== s || $('shot') !== box) return;
+  if (!b) { box.innerHTML = `<figcaption class="soft">${failed ? 'The photo could not be loaded just now.' : 'No free-to-use photo was found for this place.'}</figcaption>`; return; }
+  const m = b.i.extmetadata || {}, text = v => new DOMParser().parseFromString(v || '', 'text/html').body.textContent.trim(), web = u => /^https?:\/\//.test(u || '') ? u : '';
+  const lic = esc(text(m.LicenseShortName?.value) || 'licence on the photo page'), url = web(m.LicenseUrl?.value);
+  box.innerHTML = `<img alt="${esc(b.title)}" src="${esc(web(b.i.thumburl || b.i.url))}" width="${b.i.width}" height="${b.i.height}"><figcaption class="soft">${b.named ? '' : 'Taken nearby: '}<a href="${esc(web(b.page))}">${esc(b.title)}</a>. Photo: ${esc(text(m.Artist?.value).slice(0, 80) || 'see photo page')}, ${url ? `<a href="${esc(url)}">${lic}</a>` : lic}</figcaption>`;
+  box.firstElementChild.onerror = () => { box.innerHTML = '<figcaption class="soft">The photo could not be loaded just now.</figcaption>'; };
+}
+
 function drawSite(s) {
   const all = s.reserve ? s.seen.map(([i]) => birds[i]) : birds.filter(b => b.sites.includes(s.id)), now = all.filter(inMonth), later = all.filter(b => !inMonth(b));
   const near = [...sites, ...reserves].filter(o => o !== s).map(o => ({ o, d: Math.hypot(o.x - s.x, o.y - s.y) })).sort((a, b) => a.d - b.d).slice(0, 4);
-  $('pane').innerHTML = back + `<div class="sec"><h2 style="font-size:clamp(30px,4vw,42px)">${esc(s.name)}</h2><p>${esc(what(s))}, ${Z[s.zone].name}.</p>${s.reserve ? '<p>These birds have been recorded within about a mile since 2015, most often recorded first. Some may have been outside the reserve itself.</p>' : ''}<p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p></div>` +
+  $('pane').innerHTML = back + `<div class="sec"><h2 style="font-size:clamp(30px,4vw,42px)">${esc(s.name)}</h2><p>${esc(what(s))}, ${Z[s.zone].name}.</p>${s.reserve ? `<p>These birds have been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.org === 'PL' ? 'site' : 'reserve'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p>` : ''}<p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p><p><a href="${photosNear(s)}">See photos taken near here</a> on Wikimedia Commons</p></div>${PHOTOS ? '<figure class="shot" id="shot"></figure>' : ''}` +
     `<div class="wide"><h3>${st.month ? 'To look for in ' + MON[st.month - 1] : 'Birds to look for'}</h3>${now.length ? `<ul class="list">${now.map(card).join('')}</ul>` : '<p>No birds listed here for this month.</p>'}</div>` +
     (later.length ? `<div class="wide"><h3>At other times of year</h3><ul class="list">${later.map(card).join('')}</ul></div>` : '') +
     `<div class="wide"><h3>Nearest other places</h3><ul class="places">${near.map(({ o, d }) => `<li><a href="#at-${o.id}"><b>${esc(o.name)}</b><small class="soft">${mi(d / 1.609).replace('a', 'A')} in a straight line</small></a></li>`).join('')}</ul></div>`;
+  showShot(s);
 }
 
 const svg = $('map');

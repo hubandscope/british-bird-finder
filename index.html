@@ -42,7 +42,7 @@ main{background:linear-gradient(90deg,var(--sea) 41.67%,transparent 0);display:g
 .zone:hover{filter:brightness(1.07)}.zone.r2{fill:var(--hot)}.zone.r1{fill:var(--warm)}
 .zone.on{stroke:#fff;stroke-width:3px}.zone:focus{outline:none}.zone:focus-visible{stroke:#fff;stroke-width:4px}
 .other{fill:var(--other)}
-.pin{cursor:pointer}.far .res{pointer-events:none}.pin circle{fill:#12282d;stroke:#fff}.pin.RSPB circle{fill:#1b4fd0}.pin.WT circle{fill:#7a1fa8}.pin.WWT circle{fill:#d3145a}.pin.LNR circle{fill:#0b7a3b}.pin.on circle:first-of-type{fill:#fff;stroke:#12282d}
+.pin{cursor:pointer}.far .res{pointer-events:none}.pin circle{fill:#12282d;stroke:#fff}.pin.RSPB circle{fill:#1b4fd0}.pin.WT circle{fill:#7a1fa8}.pin.WWT circle{fill:#d3145a}.pin.LNR circle{fill:#0b7a3b}.pin.PL circle{fill:#8a4a00}.pin.on circle:first-of-type{fill:#fff;stroke:#12282d}
 .pin text{font-weight:600;fill:#12282d;stroke:#fff;paint-order:stroke;stroke-linejoin:round}
 .key{position:absolute;left:14px;top:12px;right:14px;font-size:15px;line-height:1.35;pointer-events:none;display:grid;gap:5px;justify-items:start}
 .key>*{background:var(--sea);padding:3px 9px;margin-left:-9px;border-radius:8px}.key b{font-size:17px}.key span{display:flex;align-items:center;gap:7px}.key i{width:16px;height:16px;border-radius:4px}
@@ -87,6 +87,7 @@ main{background:linear-gradient(90deg,var(--sea) 41.67%,transparent 0);display:g
 .org{font-weight:600}
 .warn{border:2px solid var(--red);border-radius:12px;padding:12px 16px}
 .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px 28px}
+figure{margin:0}.shot{display:grid;gap:6px;max-width:68ch}.shot img{display:block;width:100%;height:auto;max-height:70vh;object-fit:cover;border-radius:12px;background:var(--tint)}.shot .wait{aspect-ratio:4/3;border-radius:12px;background:var(--tint)}
 footer{background:var(--sea);color:#fff;padding:32px max(16px,2.5vw) 40px;position:relative}
 footer h2{font-size:26px;margin-bottom:14px}footer a{color:#fff}
 @media(max-width:820px){
@@ -119,9 +120,9 @@ main{display:block;background:none}.layers button{font-size:14px;padding:0 10px}
 <div class="duo">
 <p>Range shading is a broad summary by region, checked against UK sighting records from 2015 to 2025 on <a href="https://www.gbif.org/">GBIF</a>. It is not live sightings. Check opening times, tides and boat bookings before you travel, as a few reserves need a permit.</p>
 <p>Keep to paths, keep dogs close and stay away from nests. Some species have extra legal protection while nesting, and each of those pages says so. Never play recorded song to draw birds in.</p>
-<p>Local Nature Reserves come from the official lists for England, Scotland and Wales, under the Open Government Licence: © Natural England, © NatureScot, and contains Natural Resources Wales information © Natural Resources Wales and Database Right. Contains Ordnance Survey data © Crown copyright and database right 2026. Northern Ireland's are not included yet.</p>
-<p>Your location, town or postcode is remembered only in this browser and is never sent anywhere. Postcode positions come from the ONS Postcode Directory, November 2026, and leave out Northern Ireland. Source: Office for National Statistics, licensed under the Open Government Licence v3.0. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.</p>
-<p>Other reserve locations come from <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> and <a href="https://overturemaps.org/">Overture Maps</a>, so some smaller reserves are missing. Town positions are from OpenStreetMap too. This page is not made or endorsed by the RSPB, the Wildlife Trusts or WWT.</p>
+<p>National and Local Nature Reserves, and England's country parks, come from the official lists for England, Scotland and Wales, under the Open Government Licence: © Natural England, © NatureScot, and contains Natural Resources Wales information © Natural Resources Wales and Database Right. Contains Ordnance Survey data © Crown copyright and database right 2026. Northern Ireland's are not included yet.</p>
+<p>Your location, town or postcode is remembered only in this browser and is never sent anywhere. Tapping a place asks Wikimedia Commons for a photo taken near that place. Postcode positions come from the ONS Postcode Directory, November 2026, and leave out Northern Ireland. Source: Office for National Statistics, licensed under the Open Government Licence v3.0. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.</p>
+<p>Other reserves, forests, lakes and parks come from <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> and <a href="https://overturemaps.org/">Overture Maps</a>, so some smaller reserves are missing. Town positions are from OpenStreetMap too. This page is not made or endorsed by the RSPB, the Wildlife Trusts or WWT.</p>
 <p>Conservation status follows <a href="https://www.bto.org/our-work/science/publications/reports/birds-conservation-concern">Birds of Conservation Concern 5</a> and its <a href="https://hub.jncc.gov.uk/news/birds-of-conservation-concern-5-breeding-seabird-update">2024 seabird update</a>. Map outlines: Natural Earth. Photos: iNaturalist contributors, credited on each bird's page, cropped.</p>
 <p>The camera view works out what you point at on your phone, and no picture is saved or sent. It can be wrong, and it shows birds that use that kind of place, not birds it has seen. It uses DeepLab and TensorFlow.js by Google, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0 licence</a>.</p>
 </div>
