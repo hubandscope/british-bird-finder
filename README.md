@@ -1,4 +1,6 @@
-# British bird finder
+# Bird Finder
+
+Live at https://birdfinder.org.uk
 
 A map and field guide to 86 UK birds: which to look for near you, where to look and how to find them. It is a plain website with no build step: open `index.html` from any web server.
 
