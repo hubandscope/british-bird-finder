@@ -255,15 +255,15 @@ function drawPins() {
     const rad = s === st.site ? 9 : s.reserve ? small : 6;
     let t = '';
     if (label && (!s.reserve || close || s === st.site)) {
-      const w = s.name.length * f * .54, h = f * 1.1;
-      for (const [x, y] of [[s.x + 10 * k, s.y - h / 2], [s.x - 10 * k - w, s.y - h / 2], [s.x - w / 2, s.y - h - 9 * k], [s.x - w / 2, s.y + 9 * k]]) {
+      const w = s.name.length * f * .54, h = f * 1.1, gap = (s === st.site ? 18 : 10) * k;
+      for (const [x, y] of [[s.x + gap, s.y - h / 2], [s.x - gap - w, s.y - h / 2], [s.x - w / 2, s.y - h - gap + k], [s.x - w / 2, s.y + gap - k]]) {
         const b = [x, y, x + w, y + h];
         if (x < x0 + 6 * k || b[2] > x0 + (r.width - 6) * k || y < y0 || b[3] > y0 + r.height * k) continue;
         if (boxes.some(o => o !== boxes[picks.indexOf(s)] && b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
         boxes.push(b); t = `<text x="${x}" y="${y + h * .8}" font-size="${f}" stroke-width="${3.5 * k}">${esc(s.name)}</text>`; break;
       }
     }
-    return `<g class="pin ${s.org} ${s.reserve ? 'res' : ''}${s === st.site ? ' on' : ''}" data-site="${s.id}">${far && s.reserve ? '' : `<title>${esc(s.name)}</title>`}<circle cx="${s.x}" cy="${s.y}" r="${rad * k}" stroke-width="${(s.reserve ? 1 : 2) * k}"/>${wx && view.w < 130 ? half(s, rad * k) : ''}${far && s.reserve ? '' : `<circle cx="${s.x}" cy="${s.y}" r="${(s.reserve ? Math.max(6, small * 1.8) : 14) * k}" style="fill:transparent;stroke:none"/>`}${t}</g>`;
+    return `<g class="pin ${s.org} ${s.reserve ? 'res' : ''}${s === st.site ? ' on' : ''}" data-site="${s.id}">${far && s.reserve ? '' : `<title>${esc(s.name)}</title>`}<circle cx="${s.x}" cy="${s.y}" r="${rad * k}" stroke-width="${(s.reserve ? 1 : 2) * k}"/>${wx && view.w < 130 ? half(s, rad * k) : ''}${s === st.site ? [['#fff', 6], ['#12282d', 2.5]].map(([c, n]) => `<circle cx="${s.x}" cy="${s.y}" r="${12 * k}" stroke-width="${n * k}" style="fill:none;stroke:${c}"/>`).join('') : ''}${far && s.reserve ? '' : `<circle cx="${s.x}" cy="${s.y}" r="${(s.reserve ? Math.max(6, small * 1.8) : 14) * k}" style="fill:transparent;stroke:none"/>`}${t}</g>`;
   }).reverse().join('');
   $('pins').innerHTML = names(x0, y0, r, k, boxes) + pins + (H ? `<g class="you"><circle cx="${H.x}" cy="${H.y}" r="${9 * k}" stroke-width="${4 * k}"/><text x="${H.x + 14 * k}" y="${H.y + 5 * k}" font-size="${15 * k}" stroke-width="${4 * k}">You</text></g>` : '');
   if (wx) wxView(); else wxNote();
