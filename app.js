@@ -97,47 +97,68 @@ function drawBird(b) {
   setLife(b);
 }
 // A photo of the place, on the website only: Claude artifact pages may not load pictures from other sites.
-// The visitor's browser asks Wikimedia Commons for free-to-use photos taken near the place, then the best match is shown.
+// The visitor's browser asks Wikimedia Commons for free-to-use photos taken near the place, then the best matches are shown: one as a thumbnail, the rest when it is tapped.
 const PHOTOS = 'gps' in document.documentElement.dataset, shots = new Map();
 const photosNear = s => `https://commons.wikimedia.org/w/index.php?ns6=1&search=${encodeURIComponent(`nearcoord:${Math.max(2, s.around || 1)}km,${s.lat},${s.lon}`)}`;
 const GOOD = /\b(views?|lake|loch|lough|llyn|reservoir|water|woods?|woodland|forest|trees?|path|track|marsh|fen|reedbeds?|beach|cliffs?|hide|shore|moor|heath|reserve|river|stream|pond|pools?|meadow|estuary|island|dunes|hill|valley|bay|saltmarsh|mudflats|landscape|coast|headland|park)\b/i;
 const BAD = /\b(church|chapel|house|cottage|road|street|bus|train|station|railway|locomotive|signs?|signpost|map|plaque|pub|inn|hotel|school|memorial|grave|stone|post ?box|trig|car park|junction|lane|bridge|coin|brooch|finds?|diagram|logo|portrait|people|wedding|football|building|toilets?|gate|farm|interior|statue|ship|aircraft|bench mark|benchmark|fung\w+|moth|beetle|spider|flowers?|insect|fly)\b/i;
-function bestShot(s, pages) {
+function rankShots(s, pages) {
   const words = fold(s.name).split(' ').filter(w => w.length > 3 && !GOOD.test(w) && !/^(national|local|nature|reserve|country|north|south|east|west|upper|lower|great|little)$/.test(w));
+  const seen = new Set();
   return pages.map(p => {
     const i = p.imageinfo && p.imageinfo[0]; if (!i || i.mime !== 'image/jpeg' || i.width < 600 || i.width < i.height * 1.15 || i.width > i.height * 2.6) return null;
     const title = p.title.replace(/^File:|\.jpe?g$/gi, '').replace(/\s*-?\s*geograph\.org\.uk.*$/i, '').replace(/_/g, ' ').trim(), t = fold(title);
     const named = words.length ? words.filter(w => t.includes(w)).length / words.length : 0;
     return { title, i, page: i.descriptionurl, named, score: named * 6 + (GOOD.test(title) ? 2.5 : 0) - (BAD.test(title) ? 4 : 0) - (p.index || 0) / 25 };
-  }).filter(Boolean).sort((a, b) => b.score - a.score)[0] || null;
+  }).filter(Boolean).sort((a, b) => b.score - a.score).filter(b => { const k = fold(b.title).replace(/[\d()]+/g, '').trim(); return !seen.has(k) && seen.add(k); }).filter((b, n) => !n || b.score > -1.5).slice(0, 12);
 }
-async function findShot(s) {
+async function findShots(s) {
   if (shots.has(s.id)) return shots.get(s.id);
-  let best = null;
+  let best = [];
   for (const metres of [Math.min(5000, 1200 * (s.around || 1)), 6000]) {
     const q = new URLSearchParams({ action: 'query', format: 'json', formatversion: 2, origin: '*', generator: 'geosearch', ggscoord: `${s.lat}|${s.lon}`, ggsradius: metres, ggsnamespace: 6, ggslimit: 50, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: 960, iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl' });
     const r = await fetch('https://commons.wikimedia.org/w/api.php?' + q, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('photo service ' + r.status);
-    const b = bestShot(s, (await r.json()).query?.pages || []); if (b && (!best || b.score > best.score)) best = b;
-    if (best && best.score > 1) break;
+    const b = rankShots(s, (await r.json()).query?.pages || []); if (b.length && (!best.length || b[0].score > best[0].score)) best = b;
+    if (best.length && best[0].score > 1) break;
   }
   shots.set(s.id, best); return best;
 }
+const webURL = u => /^https?:\/\//.test(u || '') ? u : '';
+function credit(b) {
+  const m = b.i.extmetadata || {}, text = v => new DOMParser().parseFromString(v || '', 'text/html').body.textContent.trim();
+  const lic = esc(text(m.LicenseShortName?.value) || 'licence on the photo page'), url = webURL(m.LicenseUrl?.value);
+  return `${b.named ? '' : 'Taken nearby: '}<a href="${esc(webURL(b.page))}">${esc(b.title)}</a>. Photo: ${esc(text(m.Artist?.value).slice(0, 80) || 'see photo page')}, ${url ? `<a href="${esc(url)}">${lic}</a>` : lic}`;
+}
 async function showShot(s) {
   const box = $('shot'); if (!box) return;
-  box.innerHTML = '<div class="wait"></div>';
-  let b = null, failed = false; try { b = await findShot(s); } catch { failed = true; }
+  let L = [], failed = false; try { L = await findShots(s); } catch { failed = true; }
   if (st.site !== s || $('shot') !== box) return;
-  if (!b) { box.innerHTML = `<figcaption class="soft">${failed ? 'The photo could not be loaded just now.' : 'No free-to-use photo was found for this place.'}</figcaption>`; return; }
-  const m = b.i.extmetadata || {}, text = v => new DOMParser().parseFromString(v || '', 'text/html').body.textContent.trim(), web = u => /^https?:\/\//.test(u || '') ? u : '';
-  const lic = esc(text(m.LicenseShortName?.value) || 'licence on the photo page'), url = web(m.LicenseUrl?.value);
-  box.innerHTML = `<img alt="${esc(b.title)}" src="${esc(web(b.i.thumburl || b.i.url))}" width="${b.i.width}" height="${b.i.height}"><figcaption class="soft">${b.named ? '' : 'Taken nearby: '}<a href="${esc(web(b.page))}">${esc(b.title)}</a>. Photo: ${esc(text(m.Artist?.value).slice(0, 80) || 'see photo page')}, ${url ? `<a href="${esc(url)}">${lic}</a>` : lic}</figcaption>`;
-  box.firstElementChild.onerror = () => { box.innerHTML = '<figcaption class="soft">The photo could not be loaded just now.</figcaption>'; };
+  const none = t => { box.innerHTML = `<figcaption class="soft">${t}</figcaption>`; };
+  if (!L.length) return none(failed ? 'The photo could not be loaded just now.' : 'No free-to-use photo was found for this place.');
+  const src = webURL(L[0].i.thumburl || L[0].i.url);
+  box.innerHTML = `<button aria-label="${L.length > 1 ? `See ${L.length} photos` : 'See the photo larger'}"><img alt="${esc(L[0].title)}" src="${esc(src.replace('/960px-', '/330px-'))}"><span>${L.length > 1 ? L.length + ' photos' : 'Enlarge'}</span></button><figcaption class="soft">${credit(L[0])}</figcaption>`;
+  box.querySelector('img').onerror = () => none('The photo could not be loaded just now.');
+  box.firstElementChild.onclick = () => gallery(s, L);
+}
+function gallery(s, L) {
+  const d = document.createElement('dialog'); d.className = 'gallery'; d.setAttribute('aria-label', 'Photos of ' + s.name);
+  d.innerHTML = `<div class="gtop"><b>${esc(s.name)}</b><button data-g="x">Close</button></div><div class="gpic"><img alt=""></div><p class="gcap"></p><div class="gnav"${L.length > 1 ? '' : ' hidden'}><button data-g="-1">Previous</button><span aria-live="polite"></span><button data-g="1">Next</button></div><p><a href="${photosNear(s)}">More on Wikimedia Commons</a></p>`;
+  let n = 0, x0 = null; const img = d.querySelector('img');
+  const go = k => { n = (k + L.length) % L.length; img.src = webURL(L[n].i.thumburl || L[n].i.url); img.alt = L[n].title; d.querySelector('.gcap').innerHTML = credit(L[n]); d.querySelector('.gnav span').textContent = `${n + 1} of ${L.length}`; };
+  img.onerror = () => { d.querySelector('.gcap').textContent = 'This photo could not be loaded just now.'; };
+  d.onclick = e => { const g = e.target.closest('[data-g]')?.dataset.g; if (g === 'x') d.close(); else if (g) go(n + +g); };
+  d.onkeydown = e => { if (L.length > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) go(n + (e.key === 'ArrowRight' ? 1 : -1)); };
+  const pic = d.querySelector('.gpic'); pic.ontouchstart = e => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; };
+  pic.ontouchend = e => { const dx = x0 === null ? 0 : e.changedTouches[0].clientX - x0; x0 = null; if (L.length > 1 && Math.abs(dx) > 45) go(n + (dx < 0 ? 1 : -1)); };
+  const shut = () => d.close(); addEventListener('hashchange', shut);
+  d.onclose = () => { removeEventListener('hashchange', shut); d.remove(); document.documentElement.style.overflow = ''; };
+  document.body.append(d); document.documentElement.style.overflow = 'hidden'; d.showModal(); go(0);
 }
 
 function drawSite(s) {
   const all = s.reserve ? s.seen.map(([i]) => birds[i]) : birds.filter(b => b.sites.includes(s.id)), now = all.filter(inMonth), later = all.filter(b => !inMonth(b));
   const near = [...sites, ...reserves].filter(o => o !== s).map(o => ({ o, d: Math.hypot(o.x - s.x, o.y - s.y) })).sort((a, b) => a.d - b.d).slice(0, 4);
-  $('pane').innerHTML = back + `<div class="sec"><h2 style="font-size:clamp(30px,4vw,42px)">${esc(s.name)}</h2><p>${esc(what(s))}, ${Z[s.zone].name}.</p>${s.reserve ? `<p>These birds have been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.org === 'PL' ? 'site' : 'reserve'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p>` : ''}<p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p><p><a href="${photosNear(s)}">See photos taken near here</a> on Wikimedia Commons</p></div>${PHOTOS ? '<figure class="shot" id="shot"></figure>' : ''}` +
+  $('pane').innerHTML = back + `<div class="sec"><h2 style="font-size:clamp(30px,4vw,42px)">${esc(s.name)}</h2>${PHOTOS ? '<figure class="shot" id="shot"><div class="wait"></div></figure>' : ''}<p>${esc(what(s))}, ${Z[s.zone].name}.</p>${s.reserve ? `<p>These birds have been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.org === 'PL' ? 'site' : 'reserve'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p>` : ''}<p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p><p><a href="${photosNear(s)}">See photos taken near here</a> on Wikimedia Commons</p></div>` +
     `<div class="wide"><h3>${st.month ? 'To look for in ' + MON[st.month - 1] : 'Birds to look for'}</h3>${now.length ? `<ul class="list">${now.map(card).join('')}</ul>` : '<p>No birds listed here for this month.</p>'}</div>` +
     (later.length ? `<div class="wide"><h3>At other times of year</h3><ul class="list">${later.map(card).join('')}</ul></div>` : '') +
     `<div class="wide"><h3>Nearest other places</h3><ul class="places">${near.map(({ o, d }) => `<li><a href="#at-${o.id}"><b>${esc(o.name)}</b><small class="soft">${mi(d / 1.609).replace('a', 'A')} in a straight line</small></a></li>`).join('')}</ul></div>`;
