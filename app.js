@@ -115,7 +115,7 @@ function rankShots(s, pages) {
   }).filter(Boolean).sort((a, b) => b.score - a.score).filter(b => { const k = fold(b.title).replace(/[\d()]+/g, '').trim(); return !seen.has(k) && seen.add(k); }).filter((b, n) => !n || b.score > -1.5).slice(0, 12);
 }
 // Geograph photos fill in where Wikimedia Commons has little. Its search answers as a script, so that script runs in a sealed frame that cannot reach this page.
-const GEO_KEY = '', geoNear = s => `https://www.geograph.org.uk/near/${s.lat},${s.lon}`;
+const GEO_KEY = '289b9e59ad', geoNear = s => `https://www.geograph.org.uk/near/${s.lat},${s.lon}`;
 function geoAsk(url) {
   return new Promise((ok, no) => {
     const f = document.createElement('iframe'), end = (go, v) => { clearTimeout(t); removeEventListener('message', got); f.remove(); go(v); };
@@ -133,7 +133,7 @@ function geoURL(id, hash) {
 async function geoShots(s) {
   if (!GEO_KEY) return [];
   for (const metres of [Math.min(5000, 1200 * (s.around || 1)), 6000]) {
-    const rows = await geoAsk(`https://api.geograph.org.uk/api-facetql.php?match=&geo=${s.lat},${s.lon},${metres}&select=id,realname,wgs84_lat+as+lat,wgs84_long+as+lng,hash,title&order=sequence+asc&limit=100&callback=bar&key=${encodeURIComponent(GEO_KEY)}`);
+    const rows = await geoAsk(`https://api.geograph.org.uk/api-facetql.php?match=&geo=${s.lat},${s.lon},${metres}&select=id,realname,wgs84_lat+as+lat,wgs84_long+as+lng,hash,title&order=geodist+asc&limit=100&callback=bar&key=${encodeURIComponent(GEO_KEY)}`);
     const far = o => Math.hypot(o.lat * 57.29578 - s.lat, (o.lng * 57.29578 - s.lon) * Math.cos(s.lat / 57.29578));
     const pages = rows.filter(o => /^\d+$/.test(o.id) && /^\w+$/.test(o.hash)).sort((a, b) => far(a) - far(b)).map((o, n) => { const u = geoURL(+o.id, o.hash); return { index: n / 2, title: String(o.title || 'Photo'), imageinfo: [{ mime: 'image/jpeg', width: 640, height: 480, url: u + '.jpg', thumburl: u + '.jpg', small: u + '_213x160.jpg', descriptionurl: 'https://www.geograph.org.uk/photo/' + +o.id, extmetadata: { Artist: { value: esc(String(o.realname || '')) }, LicenseShortName: { value: 'CC BY-SA 2.0' }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/2.0/' } } }] }; });
     const b = rankShots(s, pages); if (b.length) return b;
@@ -167,7 +167,7 @@ async function showShot(s) {
   let L = [], failed = false; try { L = await findShots(s); } catch { failed = true; }
   if (st.site !== s || $('shot') !== box) return;
   const none = t => { box.innerHTML = `<figcaption class="soft">${t}</figcaption>`; };
-  if (!L.length) return none(`${failed ? 'The photo could not be loaded just now.' : 'No photo was found here on Wikimedia Commons.'} <a href="${geoNear(s)}">See photos near here on Geograph</a>`);
+  if (!L.length) return none(`${failed ? 'The photo could not be loaded just now.' : 'No photo was found here on Wikimedia Commons or Geograph.'} <a href="${geoNear(s)}">See photos near here on Geograph</a>`);
   const src = webURL(L[0].i.thumburl || L[0].i.url);
   box.innerHTML = `<button aria-label="${L.length > 1 ? `See ${L.length} photos` : 'See the photo larger'}"><img alt="${esc(L[0].title)}" src="${esc(L[0].i.small || src.replace('/960px-', '/330px-'))}"><span>${L.length > 1 ? L.length + ' photos' : 'Enlarge'}</span></button><figcaption class="soft">${credit(L[0])}</figcaption>`;
   box.querySelector('img').onerror = () => none('The photo could not be loaded just now.');
