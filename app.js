@@ -123,7 +123,7 @@ function nearFor(b) {
 }
 function placesFor(b) {
   const near = nearFor(b), rest = byMiles(b.sites.map(i => S[i]).filter(s => !near.includes(s))), ul = (t, L, note = '') => L.length ? `<div class="wide"><h3>${t}</h3>${note}<ul class="places">${L.map(place).join('')}</ul></div>` : '';
-  if (near.length) return ul('Nearest good places to try', near) + ul('Well known for it, further away', rest);
+  if (near.length) return ul('Nearest good places to try', near, '<p class="soft">These are places to look for it. It may not be found where you are now.</p>') + ul('Well known for it, further away', rest);
   const top = reserves.filter(r => r.total > 400 && (!st.region || r.zone === st.region)).map(r => [r, share(b, r)]).filter(o => o[1]).sort((p, q) => q[1] - p[1]).slice(0, 8).map(o => o[0]);
   return ul('Good places to try', rest, st.home ? '' : '<p class="soft">Type your town or postcode at the top to see the nearest places first.</p>') + ul('Reserves where it is often recorded' + (st.region ? ' in ' + Z[st.region].name : ''), byMiles(top));
 }
@@ -400,8 +400,9 @@ function drawMap(move = true) {
     p.setAttribute('class', 'zone' + (v ? ' r' + v : '') + (p.dataset.zone === st.region ? ' on' : ''));
     p.setAttribute('aria-label', Z[p.dataset.zone].name + (st.bird ? `: ${v === 2 ? 'most likely' : v ? 'scarce or local' : 'not usual'}` : ''));
   });
-  const any = st.bird && Object.values(st.bird.zones);
-  $('key').innerHTML = st.bird ? `<b>${esc(st.bird.name)}</b>${any.includes(2) ? '<span><i style="background:var(--hot)"></i>Most likely</span>' : ''}${any.includes(1) ? '<span><i style="background:var(--warm)"></i>Scarce or local</span>' : ''}` : st.site ? `<b>${esc(st.site.name)}</b>` : st.near ? `<b>Near ${esc(st.home.name)}</b>` : st.region ? `<b>${Z[st.region].name}</b>` : '<b>Tap a region or a place</b>';
+  // Says what each marker is, so nobody takes the ringed place, or a bird's places, for their own position.
+  const any = st.bird && Object.values(st.bird.zones), you = st.home ? `<span><i class="dot me"></i>${st.home.gps ? 'Your location' : `You (${esc(st.home.name)})`}</span>` : '';
+  $('key').innerHTML = st.bird ? `<b>${esc(st.bird.name)}</b>${any.includes(2) ? '<span><i style="background:var(--hot)"></i>Most likely regions</span>' : ''}${any.includes(1) ? '<span><i style="background:var(--warm)"></i>Scarce or local</span>' : ''}<span><i class="dot"></i>Places to look for it</span>${you}` : st.site ? `<b>${esc(st.site.name)}</b><span><i class="dot ring"></i>Selected place</span><span><i class="dot"></i>Other places nearby</span>${you}` : st.near ? `<b>Near ${esc(st.home.name)}</b>` : st.region ? `<b>${Z[st.region].name}</b>` : '<b>Tap a region or a place</b>';
   if (!move) return drawPins();
   const S1 = st.site, seen = S1 && Math.abs(S1.x - view.x - view.w / 2) < view.w / 2 && Math.abs(S1.y - view.y - view.h / 2) < view.h / 2, wide = S1 && Math.max(6, (S1.around || 1) * 4);
   go(S1 ? around(S1.x, S1.y, seen ? Math.min(view.w, wide) : wide) : st.bird ? birdView(st.bird) : st.near ? around(st.home.x, st.home.y, st.home.gps ? 40 : 100) : st.region ? zoneView(Z[st.region]) : UK);
