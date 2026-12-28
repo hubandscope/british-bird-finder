@@ -48,7 +48,28 @@ const matches = () => {
 const size = c => c < 12 ? 'smaller than a robin' : c < 17 ? 'about robin-sized' : c < 23 ? 'between a robin and a blackbird' : c < 29 ? 'about blackbird-sized' : c < 38 ? 'between a blackbird and a woodpigeon' : c < 46 ? 'about woodpigeon-sized' : 'bigger than a woodpigeon';
 const pic = b => `<span class="pic" aria-hidden="true" style="background-position:${-84 * (b.thumb % 10)}px ${-84 * Math.floor(b.thumb / 10)}px"></span>`;
 const spotName = s => { const [h, k] = s.split('.'); return SC[h].spots[k][2]; };
-const card = b => `<li><a href="#${b.id}">${pic(b)}<span><b>${esc(b.name)}</b><small>${b.spots.filter(s => !st.hab || s.startsWith(st.hab)).concat(b.spots).filter((s, i, a) => a.indexOf(s) === i).slice(0, 2).map(spotName).join(', ')}</small>${st.region && b.zones[st.region] === 1 ? '<small>Scarce or local here</small>' : ''}${st.q && !inMonth(b) ? `<small>Hard to find in ${MON[st.month - 1]}</small>` : ''}</span></a></li>`;
+// Best time of day for each bird, worked out against the real sunrise and sunset at a place. Birds not listed can be seen at any time of day.
+const TOD = Object.fromEntries(Object.entries({
+  both: 'robin song-thrush blackbird barn-owl nightingale pink-footed-goose',
+  early: 'wren dunnock great-tit marsh-tit nuthatch great-spotted-woodpecker green-woodpecker hawfinch blackcap chiffchaff willow-warbler pied-flycatcher redstart cuckoo skylark chaffinch sparrowhawk bittern bearded-tit reed-warbler red-grouse ring-ouzel',
+  dusk: 'swift whooper-swan puffin', night: 'tawny-owl nightjar corncrake', mid: 'buzzard red-kite golden-eagle', tide: 'knot oystercatcher curlew'
+}).flatMap(([k, l]) => l.split(' ').map(id => [id, k])));
+const todOf = b => { const m = st.month || new Date().getMonth() + 1; return b.id === 'starling' && (m > 10 || m < 3) || b.id === 'marsh-harrier' && (m > 9 || m < 4) ? 'dusk' : TOD[b.id] || 'any'; };
+// Sunrise and sunset, good to about two minutes. Today, or the middle of the month when another month is chosen.
+function sun(p) {
+  const now = new Date(), R = Math.PI / 180, { sin, cos } = Math, day = !st.month || st.month === now.getMonth() + 1 ? now : new Date(now.getFullYear(), st.month - 1, 15);
+  const n = Math.round(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), 12) / 864e5 + 2440587.5 - 2451545), noon = n - p.lon / 360;
+  const M = (357.5291 + .98560028 * noon) % 360 * R, L = (M / R + 1.9148 * sin(M) + .02 * sin(2 * M) + 282.9372) % 360 * R, mid = noon + .0053 * sin(M) - .0069 * sin(2 * L), dec = Math.asin(sin(L) * sin(23.4397 * R));
+  const h = Math.acos((sin(-.833 * R) - sin(p.lat * R) * sin(dec)) / (cos(p.lat * R) * cos(dec))) / (2 * Math.PI), at = d => (d + 2451545 - 2440587.5) * 864e5;
+  return { rise: at(mid - h), set: at(mid + h), other: day !== now };
+}
+const clock = (t, round) => new Date(round ? Math.round(t / 3e5) * 3e5 : t).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', timeZone: 'Europe/London' }).replace(/^0/, '');
+function bestTime(b, p) {
+  const s = p && sun(p), c = (t, m) => clock(t + m * 6e4, true);
+  return { any: 'Any time of day', tide: 'Around high tide on the coast', mid: 'Middle of the day', early: 'Early morning' + (s ? `, ${c(s.rise, 0)} to ${c(s.rise, 150)}` : ''), both: s ? `Dawn, ${c(s.rise, 0)}, or dusk, ${c(s.set, 0)}` : 'Dawn or dusk', dusk: 'Towards dusk' + (s ? `, ${c(s.set, -60)} to ${c(s.set, 15)}` : ''), night: 'After dark' + (s ? `, from ${c(s.set, 30)}` : '') }[todOf(b)];
+}
+const sunLine = p => { const s = sun(p); return `Sunrise ${clock(s.rise)}, sunset ${clock(s.set)}${s.other ? ` in mid ${MON[st.month - 1]}` : ''}`; };
+const card = (b, p) => `<li><a href="#${b.id}">${pic(b)}<span><b>${esc(b.name)}</b><small>${b.spots.filter(s => !st.hab || s.startsWith(st.hab)).concat(b.spots).filter((s, i, a) => a.indexOf(s) === i).slice(0, 2).map(spotName).join(', ')}</small>${st.region && b.zones[st.region] === 1 ? '<small>Scarce or local here</small>' : ''}${st.q && !inMonth(b) ? `<small>Hard to find in ${MON[st.month - 1]}</small>` : ''}${p && todOf(b) !== 'any' ? `<small class="best">Best: ${bestTime(b, p).replace(/^./, c => c.toLowerCase())}</small>` : ''}</span></a></li>`;
 const orgName = s => s.org === 'WT' ? s.trust || 'Wildlife Trust reserve' : s.org === 'PL' || (s.org === 'LNR' && s.trust) ? s.trust : { RSPB: 'RSPB reserve', WWT: 'WWT wetland centre', LNR: 'Local Nature Reserve' }[s.org];
 const shown = s => !st.off[s.org] || (s.lnr && !st.off.LNR);
 const what = s => s.reserve ? orgName(s) + (s.lnr ? `, also a ${s.also} Nature Reserve` : '') + (s.note ? ' (' + s.note + ')' : '') : s.what + (s.org ? ' (' + { RSPB: 'RSPB', WT: 'Wildlife Trust', WWT: 'WWT' }[s.org] + ')' : '');
@@ -69,12 +90,12 @@ function drawList() {
   const tabs = [['', 'All habitats'], ...Object.entries(SC).map(([k, v]) => [k, v.name])];
   $('pane').innerHTML = (!q && st.near ? `<div class="wide"><h3>Nearest to ${esc(st.home.name)}</h3><ul class="places">${nearest().map(place).join('')}</ul></div>` : '') + (q ? '' : `<div class="tabs" role="group" aria-label="Habitat">${tabs.map(([k, n]) => `<button data-hab="${k}" aria-pressed="${st.hab === k}">${n}</button>`).join('')}</div>` + (st.hab ? scene(st.hab, st.spot ? [st.spot] : [], true) : '')) +
     `<div class="count"><h2>${L.length} ${L.length === 1 ? 'bird' : 'birds'}${st.spot && !q ? ': ' + SC[st.hab].spots[st.spot][2].toLowerCase() : ''}</h2><span class="soft">${where}</span></div>` +
-    (L.length ? `<ul class="list">${L.map(card).join('')}</ul>` : `<p>${P.length ? 'No bird has that name, but these places match.' : 'Nothing matches. Try any month, another part of the scene, or all of the UK.'}</p>`) +
+    (L.length ? `<ul class="list">${L.map(b => card(b)).join('')}</ul>` : `<p>${P.length ? 'No bird has that name, but these places match.' : 'Nothing matches. Try any month, another part of the scene, or all of the UK.'}</p>`) +
     (P.length ? `<div class="wide"><h3>${q ? 'Places' : 'Places to go in ' + Z[st.region].name}</h3><ul class="places">${P.map(place).join('')}</ul></div>` : '') +
     more.map(([o, l]) => `<details class="cal"${l.length < 13 ? ' open' : ''}><summary>${o === 'LNR' ? 'National and Local Nature Reserves' : o === 'PL' ? 'Forests, lakes, country parks and headlands' : o === 'WT' ? 'Wildlife Trust reserves' : o === 'RSPB' ? 'More RSPB reserves' : 'More WWT wetland centres'} (${l.length})</summary><ul class="places">${l.sort((a, b) => a.name.localeCompare(b.name)).map(place).join('')}</ul></details>`).join('');
 }
 
-const back = '<div><a class="btn" href="#birds" style="display:inline-flex;align-items:center;text-decoration:none">Back to the list</a></div>';
+const back = '<div><a class="btn" href="#birds" style="display:inline-flex;align-items:center;text-decoration:none">Back<span class="wide-only">&nbsp;to the list</span></a></div>';
 // Life size: photo.wide is how many cm of real life the photo is across, so width in px = wide * px per cm.
 let ppc = innerWidth < 600 && matchMedia('(pointer: coarse)').matches ? 60 : 38, set = false;
 try { const v = +localStorage.getItem('birdfinder-cm'); if (v > 15 && v < 160) { ppc = v; set = true; } } catch {}
@@ -103,7 +124,7 @@ function drawBird(b) {
   $('pane').innerHTML = back + `<div class="top">${p ? `<div><img src="photos/${b.id}.jpg" alt="${esc(b.name)}"><small class="soft">Photo: <a href="${esc(p.url)}">${esc(p.by || 'Wikimedia Commons')}</a>, ${esc(p.lic)}</small></div>` : ''}<div><h2>${esc(b.name)}</h2><p class="soft"><i>${esc(b.latin)}</i></p><p>${esc(b.look)}</p><p>${b.cm} cm long, ${size(b.cm)}.</p>${b.mix ? `<p><b>Easy to confuse with:</b> ${esc(b.mix)}.</p>` : ''}</div></div>
   <div class="sec how"><h3>How to find it</h3><p>${esc(b.how)}</p></div>
   <div class="wide"><h3>Where to look</h3><p style="max-width:68ch">${esc(b.where)}</p><div class="duo">${habs.map(h => scene(h, b.spots.filter(s => s.startsWith(h + '.')).map(s => s.split('.')[1]), false)).join('')}</div></div>
-  <div class="wide"><h3>When to look</h3><p>${esc(b.when)}.</p>${inMonth(b) ? '' : `<p><b>${MON[st.month - 1]} is not a good month to look.</b></p>`}<div class="months" role="img" aria-label="Present in ${b.months.map(m => MON[m - 1]).join(', ')}">${MON.map((m, i) => `<span class="${b.months.includes(i + 1) ? 'in' : ''}${st.month === i + 1 ? ' now' : ''}">${m[0]}</span>`).join('')}</div><p class="soft">Orange months are the ones to look in.${st.month ? ` ${MON[st.month - 1]} is outlined.` : ''}</p></div>
+  <div class="wide"><h3>When to look</h3><p>${esc(b.when)}.</p><p><b>Best time of day:</b> ${bestTime(b, st.home && inMonth(b) && { lat: latOf(st.home.y) * 180 / Math.PI, lon: lonOf(st.home.x) }).replace(/^./, c => c.toLowerCase())}${st.home && inMonth(b) && /\d/.test(bestTime(b, { lat: 54, lon: -2 })) ? (st.home.gps ? ' where you are' : ' at ' + esc(st.home.name)) : ''}.</p>${inMonth(b) ? '' : `<p><b>${MON[st.month - 1]} is not a good month to look.</b></p>`}<div class="months" role="img" aria-label="Present in ${b.months.map(m => MON[m - 1]).join(', ')}">${MON.map((m, i) => `<span class="${b.months.includes(i + 1) ? 'in' : ''}${st.month === i + 1 ? ' now' : ''}">${m[0]}</span>`).join('')}</div><p class="soft">Orange months are the ones to look in.${st.month ? ` ${MON[st.month - 1]} is outlined.` : ''}</p></div>
   ${lifeHTML(b)}
   <div class="sec"><h3>What to listen for</h3><p>${esc(b.sound)}</p></div>
   <div class="wide"><h3>Good places to try</h3><ul class="places">${b.sites.map(i => place(S[i])).join('')}</ul></div>
@@ -184,10 +205,10 @@ async function showShot(s) {
   const box = $('shot'); if (!box) return;
   let L = [], failed = false; try { L = await findShots(s); } catch { failed = true; }
   if (st.site !== s || $('shot') !== box) return;
-  const none = t => { box.innerHTML = `<figcaption class="soft">${t}</figcaption>`; };
+  const none = t => { box.remove(); $('shotby').innerHTML = t; };
   if (!L.length) return none(`${failed ? 'The photo could not be loaded just now.' : 'No photo was found here on Wikimedia Commons or Geograph.'} <a href="${geoNear(s)}">See photos near here on Geograph</a>`);
   const src = webURL(L[0].i.thumburl || L[0].i.url);
-  box.innerHTML = `<button class="pic" aria-label="See photos of ${esc(s.name)}"><img alt="" src="${esc(L[0].i.small || src.replace('/960px-', '/330px-'))}"></button><figcaption class="soft"><button class="more">${L.length > 1 ? `See ${L.length} photos` : 'See the photo'}</button>. ${credit(L[0], true)}</figcaption>`;
+  box.innerHTML = `<button class="pic" aria-label="See photos of ${esc(s.name)}"><img alt="" src="${esc(L[0].i.small || src.replace('/960px-', '/330px-'))}"></button>`; $('shotby').innerHTML = credit(L[0], true) + '.';
   box.querySelector('img').onerror = () => none('The photo could not be loaded just now.');
   box.querySelectorAll('button').forEach(b => { b.onclick = () => gallery(s, L); });
 }
@@ -211,9 +232,11 @@ const findSite = s => 'https://www.google.com/search?q=' + encodeURIComponent(`$
 function drawSite(s) {
   const picked = s.reserve ? [] : birds.filter(b => b.sites.includes(s.id)), all = [...new Set([...picked, ...s.seen.map(([i]) => birds[i])])], now = all.filter(inMonth), later = all.filter(b => !inMonth(b));
   const near = [...sites, ...reserves].filter(o => o !== s).map(o => ({ o, d: km(o, s) })).sort((a, b) => a.d - b.d).slice(0, 4);
-  $('pane').innerHTML = back + `<div class="sec"><div class="sitehead"><h2>${esc(s.name)}</h2>${PHOTOS ? '<figure class="shot" id="shot"><div class="wait"></div></figure>' : ''}</div><p>${esc(what(s))}, ${Z[s.zone].name}.</p><p>${s.reserve ? 'These birds have' : 'The birds this place is best for come first. The rest have'} been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.reserve && s.org !== 'PL' ? 'reserve' : 'site'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p><p id="sitewx" hidden></p><p>${LINKS[s.id] ? `<a href="${esc(LINKS[s.id])}">Visit the website</a> (${esc(host(LINKS[s.id]))}). Not working? <a href="${findSite(s)}">Search for it</a>` : `<a href="${findSite(s)}">Search for its website</a>`}</p><p><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Open in Google Maps</a> (approximate position)</p><p><a href="${photosNear(s)}">See photos taken near here</a> on Wikimedia Commons</p></div>` +
-    `<div class="wide"><h3>${st.month ? 'To look for in ' + MON[st.month - 1] : 'Birds to look for'}</h3>${now.length ? `<ul class="list">${now.map(card).join('')}</ul>` : '<p>No birds listed here for this month.</p>'}</div>` +
-    (later.length ? `<div class="wide"><h3>At other times of year</h3><ul class="list">${later.map(card).join('')}</ul></div>` : '') +
+  $('pane').innerHTML = `<div class="toprow">${back}<div class="now"><p id="sitewx" hidden></p><p>${sunLine(s)}</p></div></div><div class="sitehead"><h2>${esc(s.name)}</h2><p class="soft">${esc(what(s))}, ${Z[s.zone].name}</p>${PHOTOS ? '<figure class="shot" id="shot"><div class="wait"></div></figure>' : ''}
+    <div class="acts"><a href="${esc(LINKS[s.id] || findSite(s))}">${LINKS[s.id] ? 'Website' : 'Find website'}</a><a href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}">Directions</a><details><summary>More details</summary><div>
+    <p>${s.reserve ? 'The birds below have' : 'The birds this place is best for come first. The rest have'} been recorded within about ${s.around > 1 ? s.around + ' miles' : 'a mile'} since 2015, most often recorded first. Some may have been outside the ${s.reserve && s.org !== 'PL' ? 'reserve' : 'site'} itself.${s.org === 'PL' ? ' Check access, parking and any permit before you go.' : ''}</p><p id="wxmore" hidden></p>${LINKS[s.id] ? `<p>Website: ${esc(host(LINKS[s.id]))}. Not working? <a href="${findSite(s)}">Search for it</a></p>` : ''}<p>The map position is approximate.</p><p><span id="shotby"></span> <a href="${photosNear(s)}">More photos near here</a> on Wikimedia Commons</p></div></details></div></div>` +
+    `<div class="wide"><h3>${st.month ? 'To look for in ' + MON[st.month - 1] : 'Birds to look for'}</h3>${now.length ? `<ul class="list">${now.map(b => card(b, s)).join('')}</ul>` : '<p>No birds listed here for this month.</p>'}</div>` +
+    (later.length ? `<div class="wide"><h3>At other times of year</h3><ul class="list">${later.map(b => card(b)).join('')}</ul></div>` : '') +
     `<div class="wide"><h3>Nearest other places</h3><ul class="places">${near.map(({ o, d }) => `<li><a href="#at-${o.id}"><b>${esc(o.name)}</b><small class="soft">${mi(d / 1.609).replace('a', 'A')} in a straight line</small></a></li>`).join('')}</ul></div>`;
   showShot(s); showWx(s);
 }
@@ -327,8 +350,9 @@ function wxNote() {
   const some = Object.values(wxAt)[0];
   e.innerHTML = view.w >= 130 ? 'Zoom in to see the weather on each place.' : Date.now() - wxFail < 6e4 ? 'The weather did not load. Try again in a minute.' : `<b>Left half: weather ${some ? some.day : 'today'}</b>` + Object.values(WX).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
 }
+const wxShort = w => `<i style="background:${WX[w.kind][1]}"></i><span><b>${WX[w.kind][0]} weather ${w.day}</b> ${w.hi}°C, wind ${w.wind} mph, rain ${w.rain}%</span>`;
 const wxLine = w => `<b>Weather ${w.day}: ${{ good: 'good for birdwatching', fair: 'mixed', poor: 'poor for birdwatching' }[w.kind]}.</b> ${w.lo === w.hi ? w.hi : w.lo + ' to ' + w.hi}°C, wind up to ${w.wind} mph, rain chance up to ${w.rain}%${w.fog ? ', mist or fog likely' : ''}. <small class="soft" style="display:inline">Daylight hours, from <a href="https://open-meteo.com/">Open-Meteo</a></small>`;
-async function showWx(s) { if (!TILES) return; if (!wxOf(s)) await wxLoad([s]); const w = wxOf(s), e = $('sitewx'); if (w && e && st.site === s) { e.innerHTML = wxLine(w); e.hidden = false; } }
+async function showWx(s) { if (!TILES) return; if (!wxOf(s)) await wxLoad([s]); const w = wxOf(s), e = $('sitewx'); if (w && e && st.site === s) { e.innerHTML = wxShort(w); e.hidden = false; $('wxmore').innerHTML = wxLine(w); $('wxmore').hidden = false; } }
 let raf = 0, goal = null;
 const scale = r => Math.max(view.w / r.width, view.h / r.height);
 const clampW = w => Math.min(864, Math.max(1.5, w)); // from the whole UK down to about a mile across
