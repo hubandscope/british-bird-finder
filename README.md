@@ -8,6 +8,7 @@ Your location is used only in your browser and is never sent anywhere.
 
 - Local Nature Reserves: © Natural England, © NatureScot, and contains Natural Resources Wales information © Natural Resources Wales and Database Right. Open Government Licence v3.0.
 - Other reserves and town positions: © OpenStreetMap contributors (ODbL) and Overture Maps.
+- Warwickshire Wildlife Trust reserves: checked against the Trust's own reserve pages, December 2026.
 - Postcode sector positions: ONS Postcode Directory, Open Government Licence v3.0. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
 - Sighting records: GBIF. Map outlines: Natural Earth.
 - Photos: iNaturalist contributors, CC0 or CC BY 4.0, cropped. Each photographer is credited in `data.js` and on the bird's page.

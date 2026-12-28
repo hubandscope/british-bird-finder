@@ -3,7 +3,7 @@ const { birds, sites, zones, other } = window.DATA, SC = window.SCENES;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const ORG = { RSPB: ['RSPB', '#1b4fd0'], WT: ['Wildlife Trusts', '#7a1fa8'], WWT: ['Wetland Trust (WWT)', '#d3145a'], LNR: ['Local Nature Reserves', '#0b7a3b'] };
-const reserves = window.RESERVES.map(([id, name, org, zone, lat, lon, x, y, total, seen, trust, lnr]) => ({ lnr: !!lnr, id, name, org, zone, lat, lon, x, y, total, trust, reserve: true, seen: seen ? seen.split(' ').map(p => p.split(':').map(Number)) : [] }));
+const reserves = window.RESERVES.map(([id, name, org, zone, lat, lon, x, y, total, seen, trust, lnr, note]) => ({ lnr: !!lnr, note, id, name, org, zone, lat, lon, x, y, total, trust, reserve: true, seen: seen ? seen.split(' ').map(p => p.split(':').map(Number)) : [] }));
 const by = list => Object.fromEntries(list.map(x => [x.id, x]));
 const B = by(birds), S = { ...by(reserves), ...by(sites) }, Z = by(zones);
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -21,9 +21,11 @@ $('region').innerHTML = '<option value="">All of the UK</option>' + zones.map(z 
 $('month').innerHTML = '<option value="0">Any month</option>' + MON.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
 
 const inMonth = b => !st.month || b.months.includes(st.month);
+// Search ignores apostrophes, hyphens and capitals, and treats & as and, so "bishops hill" finds Bishop's Hill.
+const plain = s => fold(s.replace(/&/g, ' and '));
 const matches = () => {
-  const q = st.q.trim().toLowerCase();
-  if (q) return birds.filter(b => (b.name + ' ' + b.latin).toLowerCase().includes(q));
+  const q = plain(st.q);
+  if (q) return birds.filter(b => plain(b.name + ' ' + b.latin).includes(q));
   return birds.filter(b => inMonth(b) && (!st.region || b.zones[st.region]) && (!st.hab || b.spots.some(s => st.spot ? s === `${st.hab}.${st.spot}` : s.startsWith(st.hab + '.'))))
     .sort((a, b) => (st.region ? b.zones[st.region] - a.zones[st.region] : 0) || a.name.localeCompare(b.name));
 };
@@ -33,7 +35,7 @@ const spotName = s => { const [h, k] = s.split('.'); return SC[h].spots[k][2]; }
 const card = b => `<li><a href="#${b.id}">${pic(b)}<span><b>${esc(b.name)}</b><small>${b.spots.filter(s => !st.hab || s.startsWith(st.hab)).concat(b.spots).filter((s, i, a) => a.indexOf(s) === i).slice(0, 2).map(spotName).join(', ')}</small>${st.region && b.zones[st.region] === 1 ? '<small>Scarce or local here</small>' : ''}${st.q && !inMonth(b) ? `<small>Hard to find in ${MON[st.month - 1]}</small>` : ''}</span></a></li>`;
 const orgName = s => s.org === 'WT' ? s.trust || 'Wildlife Trust reserve' : { RSPB: 'RSPB reserve', WWT: 'WWT wetland centre', LNR: 'Local Nature Reserve' }[s.org];
 const shown = s => !st.off[s.org] || (s.lnr && !st.off.LNR);
-const what = s => s.reserve ? orgName(s) + (s.lnr ? ', also a Local Nature Reserve' : '') : s.what + (s.org ? ' (' + { RSPB: 'RSPB', WT: 'Wildlife Trust', WWT: 'WWT' }[s.org] + ')' : '');
+const what = s => s.reserve ? orgName(s) + (s.lnr ? ', also a Local Nature Reserve' : '') + (s.note ? ' (' + s.note + ')' : '') : s.what + (s.org ? ' (' + { RSPB: 'RSPB', WT: 'Wildlife Trust', WWT: 'WWT' }[s.org] + ')' : '');
 const miles = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / 1.609;
 const mi = d => d < 1.5 ? 'about a mile' : `about ${Math.round(d)} miles`;
 const place = s => `<li><a href="#at-${s.id}"><b>${esc(s.name)}</b><small class="soft">${esc(what(s))}${st.home ? `, ${mi(miles(s, st.home))} from you` : ''}</small></a></li>`;
@@ -44,8 +46,8 @@ const scene = (h, on, live) => `<div class="scene"><svg viewBox="0 0 480 300" ar
 }).join('')}</div>`;
 
 function drawList() {
-  const L = matches(), q = st.q.trim().toLowerCase();
-  const all = [...sites, ...reserves], P = q ? all.filter(s => (s.name + ' ' + what(s)).toLowerCase().includes(q)).slice(0, 40) : st.region ? sites.filter(s => s.zone === st.region) : [];
+  const L = matches(), q = plain(st.q);
+  const all = [...sites, ...reserves], P = q ? all.filter(s => plain(s.name + ' ' + what(s)).includes(q)).sort((a, b) => plain(b.name).includes(q) - plain(a.name).includes(q)).slice(0, 120) : st.region ? sites.filter(s => s.zone === st.region) : [];
   const more = !q && st.region ? ['RSPB', 'WWT', 'WT', 'LNR'].map(o => [o, reserves.filter(s => s.zone === st.region && s.org === o)]).filter(([, l]) => l.length) : [];
   const where = [q ? `“${esc(st.q.trim())}”` : '', !q && st.region ? Z[st.region].name : '', !q && st.month ? MON[st.month - 1] : ''].filter(Boolean).join(', ');
   const tabs = [['', 'All habitats'], ...Object.entries(SC).map(([k, v]) => [k, v.name])];
