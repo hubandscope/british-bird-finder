@@ -8,7 +8,7 @@ Your location is used only in your browser and is never sent anywhere. Opening a
 
 ## Data and credits
 
-- Place photos: loaded from Wikimedia Commons by the visitor's browser when a place is opened, with the photographer and licence shown.
+- Place photos: loaded from Wikimedia Commons (and Geograph Britain and Ireland, once a key is set in `app.js`) by the visitor's browser when a place is opened, with the photographer and licence shown.
 - National and Local Nature Reserves, and England's country parks: © Natural England, © NatureScot, and contains Natural Resources Wales information © Natural Resources Wales and Database Right. Open Government Licence v3.0.
 - Other reserves, forests, reservoirs, lakes, parks and town positions: © OpenStreetMap contributors (ODbL) and Overture Maps.
 - Warwickshire Wildlife Trust reserves: checked against the Trust's own reserve pages, December 2026.
