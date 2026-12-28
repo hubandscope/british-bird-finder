@@ -357,7 +357,7 @@ function drawMap(move = true) {
   const any = st.bird && Object.values(st.bird.zones);
   $('key').innerHTML = st.bird ? `<b>${esc(st.bird.name)}</b>${any.includes(2) ? '<span><i style="background:var(--hot)"></i>Most likely</span>' : ''}${any.includes(1) ? '<span><i style="background:var(--warm)"></i>Scarce or local</span>' : ''}` : st.site ? `<b>${esc(st.site.name)}</b>` : st.near ? `<b>Near ${esc(st.home.name)}</b>` : st.region ? `<b>${Z[st.region].name}</b>` : '<b>Tap a region or a place</b>';
   if (!move) return drawPins();
-  const S1 = st.site, seen = S1 && Math.abs(S1.x - view.x - view.w / 2) < view.w / 2 && Math.abs(S1.y - view.y - view.h / 2) < view.h / 2, wide = S1 && Math.max(12, (S1.around || 1) * 5);
+  const S1 = st.site, seen = S1 && Math.abs(S1.x - view.x - view.w / 2) < view.w / 2 && Math.abs(S1.y - view.y - view.h / 2) < view.h / 2, wide = S1 && Math.max(6, (S1.around || 1) * 4);
   go(S1 ? around(S1.x, S1.y, seen ? Math.min(view.w, wide) : wide) : st.bird ? UK : st.near ? around(st.home.x, st.home.y, st.home.gps ? 40 : 100) : st.region ? zoneView(Z[st.region]) : UK);
 }
 function draw(move) { $('me').hidden = !st.home && !GPS; $('region').value = st.region; $('month').value = st.month; st.bird ? drawBird(st.bird) : st.site ? drawSite(st.site) : drawList(); drawMap(move); }
