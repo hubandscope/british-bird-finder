@@ -186,8 +186,25 @@ function drawMap(move = true) {
   go(S1 ? around(S1.x, S1.y, seen ? Math.min(view.w, wide) : wide) : st.bird ? UK : st.near ? around(st.home.x, st.home.y, st.home.gps ? 40 : 100) : st.region ? zoneView(Z[st.region]) : UK);
 }
 function draw(move) { $('me').hidden = !st.home && !GPS; $('region').value = st.region; $('month').value = st.month; st.bird ? drawBird(st.bird) : st.site ? drawSite(st.site) : drawList(); drawMap(move); }
+// Camera view, on the website only: it needs a phone or tablet camera, which a Claude artifact page cannot open.
+const CAN_POINT = 'gps' in document.documentElement.dataset && !!navigator.mediaDevices?.getUserMedia && matchMedia('(pointer:coarse)').matches;
+let cameFrom = false;
+async function camera() {
+  if (!window.CAMERA) await new Promise(done => { const s = document.createElement('script'); s.src = 'camera/camera.js'; s.onload = s.onerror = done; document.head.append(s); });
+  if (location.hash !== '#camera') return;
+  if (!window.CAMERA) { $('point').textContent = 'The camera view did not load. Tap to try again'; location.hash = ''; return; }
+  window.CAMERA.open({ birds, st, SC, MON, Z, inMonth, esc, pic, close: () => { if (cameFrom) history.back(); else location.hash = ''; } });
+}
+if (CAN_POINT) {
+  const b = document.createElement('button'); b.id = 'point'; b.textContent = 'Point your camera at a tree or bush';
+  b.style.cssText = 'grid-column:1/-1;min-height:48px;border:0;border-radius:8px;background:#f0752a;color:#1d1005;font-weight:700';
+  b.onclick = () => { cameFrom = true; b.textContent = 'Point your camera at a tree or bush'; location.hash = 'camera'; }; document.querySelector('.find').append(b);
+}
+
 function route() {
-  const h = location.hash.slice(1), was = st.bird || st.site;
+  const h = location.hash.slice(1); if (h === 'camera' && CAN_POINT) { camera(); return; }
+  if (window.CAMERA) window.CAMERA.close();
+  const was = st.bird || st.site;
   if (!was) listTop = scrollY;
   st.bird = B[h] || null; st.site = h.startsWith('at-') && S[h.slice(3)] || null; draw();
   if (st.bird || st.site) scrollTo(0, innerWidth <= 820 ? $('key').parentNode.offsetTop : Math.min(scrollY, $('pane').offsetTop)); else if (was) scrollTo(0, listTop);

@@ -12,6 +12,7 @@ Your location is used only in your browser and is never sent anywhere.
 - Postcode sector positions: ONS Postcode Directory, Open Government Licence v3.0. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.
 - Sighting records: GBIF. Map outlines: Natural Earth.
 - Photos: iNaturalist contributors, CC0 or CC BY 4.0, cropped. Each photographer is credited in `data.js` and on the bird's page.
+- Camera view (`camera/`): DeepLabv3 MobileNetV2 trained on ADE20K, and TensorFlow.js, both by Google, Apache License 2.0. The model was converted to TensorFlow.js format at 321 x 321 with 16-bit weights. Recognition runs in the browser and no picture leaves the phone.
 - Fonts: Figtree and Young Serif, SIL Open Font License.
 
 Not made or endorsed by the RSPB, the Wildlife Trusts or WWT.
