@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en-GB" data-gps data-size="20">
+<html lang="en-GB" data-gps data-size="25">
 <head>
 <meta charset="utf-8">
 <title>Bird Finder: where to see British birds</title>
-<meta name="description" content="A map and field guide to 86 UK birds: which to look for near you, where to look and how to find them.">
+<meta name="description" content="A map and field guide to 282 UK birds: which to look for near you, where to look and how to find them.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -78,7 +78,7 @@ main{background:linear-gradient(90deg,var(--sea) 41.67%,transparent 0);display:g
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:4px 20px;list-style:none;margin:0;padding:0}
 .list a{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:center;padding:8px 0;color:inherit;text-decoration:none;border-bottom:1px solid var(--line);height:100%}
 .list a:hover b{text-decoration:underline}
-.pic{width:84px;height:84px;border-radius:10px;background:var(--tint) url(thumbs.jpg) 0 0/840px 756px}
+.pic{width:84px;height:84px;border-radius:10px;background:var(--tint) url(thumbs.webp) 0 0/840px 2436px}
 .list b{display:block;font-size:18px;line-height:1.25}.list small,.soft{font-size:15px;line-height:1.4;color:var(--soft);display:block}
 .top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
 .top img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block}
@@ -139,19 +139,20 @@ main{display:block;background:none}.layers button{font-size:14px;padding:0 10px}
 <h2>Good to know</h2>
 <div class="duo">
 <p>Range shading is a broad summary by region, checked against UK sighting records from 2015 to 2025 on <a href="https://www.gbif.org/">GBIF</a>. It is not live sightings. Best times of day are a general guide, worked out from sunrise and sunset. Check opening times, tides and boat bookings before you travel, as a few reserves need a permit.</p>
+<p>The list covers the 282 kinds of bird that live in, breed in, winter in or pass through Britain and Ireland every year or nearly so. One-off rare visitors are left out. Exact places are not shown for birds whose nests are at risk from disturbance.</p>
 <p>Keep to paths, keep dogs close and stay away from nests. Some species have extra legal protection while nesting, and each of those pages says so. Never play recorded song to draw birds in.</p>
 <p>National and Local Nature Reserves, and England's country parks, come from the official lists for England, Scotland and Wales, under the Open Government Licence: © Natural England, © NatureScot, and contains Natural Resources Wales information © Natural Resources Wales and Database Right. Contains Ordnance Survey data © Crown copyright and database right 2026. Northern Ireland's are not included yet.</p>
 <p>Your location, town or postcode is remembered only in this browser and is not sent to this website. The map background is loaded from Esri or OpenStreetMap for the area you are looking at. Tapping a place asks Wikimedia Commons, and sometimes Geograph, for photos taken near that place, and <a href="https://open-meteo.com/">Open-Meteo</a> for the weather there (CC BY 4.0). Weather colours are a rough guide from wind, rain and visibility. Postcode positions come from the ONS Postcode Directory, November 2026, and leave out Northern Ireland. Source: Office for National Statistics, licensed under the Open Government Licence v3.0. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.</p>
 <p>Other reserves, forests, lakes and parks come from <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> and <a href="https://overturemaps.org/">Overture Maps</a>, so some smaller reserves are missing. Town positions are from OpenStreetMap too. This page is not made or endorsed by the RSPB, the Wildlife Trusts or WWT.</p>
-<p>Conservation status follows <a href="https://www.bto.org/our-work/science/publications/reports/birds-conservation-concern">Birds of Conservation Concern 5</a> and its <a href="https://hub.jncc.gov.uk/news/birds-of-conservation-concern-5-breeding-seabird-update">2024 seabird update</a>. Map outlines: Natural Earth. Photos: iNaturalist contributors, credited on each bird's page, cropped.</p>
+<p>Conservation status follows <a href="https://www.bto.org/our-work/science/publications/reports/birds-conservation-concern">Birds of Conservation Concern 5</a> and its <a href="https://hub.jncc.gov.uk/news/birds-of-conservation-concern-5-breeding-seabird-update">2024 seabird update</a>. Map outlines: Natural Earth. Photos: iNaturalist contributors, credited on each bird's page, cropped, and two of them brightened.</p>
 <p>The camera view works out what you point at on your phone, and no picture is saved or sent. It can be wrong, and it shows birds that use that kind of place, not birds it has seen. It uses DeepLab and TensorFlow.js by Google, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0 licence</a>.</p>
 <p>If you save Bird Finder for offline use, its files stay in this browser until you remove them with the Map button.</p>
 </div>
 </footer>
-<script src="data.js?v=60bbbba9"></script>
-<script src="reserves.js?v=1dc10655"></script>
+<script src="data.js?v=e8ad0ad9"></script>
+<script src="reserves.js?v=c13fb12e"></script>
 <script src="scenes.js?v=5fe43e15"></script>
-<script src="app.js?v=5fc32a6b"></script>
+<script src="app.js?v=d058ce5a"></script>
 <script src="offline.js?v=b48b82e7"></script>
 </body>
 </html>

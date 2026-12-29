@@ -50,9 +50,9 @@ const pic = b => `<span class="pic" aria-hidden="true" style="background-positio
 const spotName = s => { const [h, k] = s.split('.'); return SC[h].spots[k][2]; };
 // Best time of day for each bird, worked out against the real sunrise and sunset at a place. Birds not listed can be seen at any time of day.
 const TOD = Object.fromEntries(Object.entries({
-  both: 'robin song-thrush blackbird barn-owl nightingale pink-footed-goose',
-  early: 'wren dunnock great-tit marsh-tit nuthatch great-spotted-woodpecker green-woodpecker hawfinch blackcap chiffchaff willow-warbler pied-flycatcher redstart cuckoo skylark chaffinch sparrowhawk bittern bearded-tit reed-warbler red-grouse ring-ouzel',
-  dusk: 'swift whooper-swan puffin', night: 'tawny-owl nightjar corncrake', mid: 'buzzard red-kite golden-eagle', tide: 'knot oystercatcher curlew'
+  both: 'robin song-thrush blackbird barn-owl nightingale pink-footed-goose redwing grey-partridge quail little-bittern water-rail snipe little-owl grasshopper-warbler savis-warbler marsh-warbler',
+  early: 'wren dunnock great-tit marsh-tit nuthatch great-spotted-woodpecker green-woodpecker hawfinch blackcap chiffchaff willow-warbler pied-flycatcher redstart cuckoo skylark chaffinch sparrowhawk bittern bearded-tit reed-warbler red-grouse ring-ouzel mistle-thrush stock-dove turtle-dove bean-goose mandarin garganey capercaillie black-grouse red-legged-partridge crane great-bustard goshawk hoopoe lesser-spotted-woodpecker golden-oriole willow-tit woodlark cettis-warbler wood-warbler garden-warbler lesser-whitethroat whitethroat sedge-warbler short-toed-treecreeper bluethroat tree-pipit parrot-crossbill scottish-crossbill reed-bunting',
+  dusk: 'swift whooper-swan puffin rook jackdaw ring-necked-parakeet bewicks-swan greylag-goose white-fronted-goose barnacle-goose manx-shearwater night-heron hen-harrier hobby red-footed-falcon spotted-crake stone-curlew woodcock yellow-legged-gull caspian-gull short-eared-owl', night: 'tawny-owl nightjar corncrake storm-petrel long-eared-owl', mid: 'buzzard red-kite golden-eagle white-stork honey-buzzard montagus-harrier rough-legged-buzzard bee-eater', tide: 'knot oystercatcher curlew brent-goose shelduck pintail grey-plover ringed-plover black-tailed-godwit bar-tailed-godwit turnstone curlew-sandpiper sanderling dunlin purple-sandpiper redshank'
 }).flatMap(([k, l]) => l.split(' ').map(id => [id, k])));
 const todOf = b => { const m = st.month || new Date().getMonth() + 1; return b.id === 'starling' && (m > 10 || m < 3) || b.id === 'marsh-harrier' && (m > 9 || m < 4) ? 'dusk' : TOD[b.id] || 'any'; };
 // Sunrise and sunset, good to about two minutes. Today, or the middle of the month when another month is chosen.
@@ -99,7 +99,7 @@ const back = '<div><a class="btn" href="#birds" style="display:inline-flex;align
 // Life size: photo.wide is how many cm of real life the photo is across, so width in px = wide * px per cm.
 let ppc = innerWidth < 600 && matchMedia('(pointer: coarse)').matches ? 60 : 38, set = false;
 try { const v = +localStorage.getItem('birdfinder-cm'); if (v > 15 && v < 160) { ppc = v; set = true; } } catch {}
-const lifeHTML = b => `<div class="wide"><h3>Life size</h3><div class="life" id="life" tabindex="0" role="group" aria-label="${esc(b.name)} at life size. Scroll to see more."><img src="photos/${b.id}.jpg" alt="${esc(b.name)}" draggable="false"></div>
+const lifeHTML = b => `<div class="wide"><h3>Life size</h3><div class="life" id="life" tabindex="0" role="group" aria-label="${esc(b.name)} at life size. Scroll to see more."><img src="photos/${b.id}.webp" alt="${esc(b.name)}" draggable="false"></div>
   <div class="rule" id="rule"></div><p class="soft" id="lifenote"></p>
   <details class="cal"${set ? '' : ' open'}><summary>Set the size for this screen</summary><p>Hold the short edge of a bank card against this box, then move the slider until they are the same width.</p><div class="card" id="card">Short edge of a bank card</div><label for="ppc">Box width</label><input id="ppc" type="range" min="18" max="140" step="0.25" value="${ppc}"></details></div>`;
 function setLife(b) {
@@ -129,12 +129,12 @@ function placesFor(b) {
 }
 function drawBird(b) {
   const habs = [...new Set(b.spots.map(s => s.split('.')[0]))];
-  const status = { R: 'Red-listed: highest conservation concern', A: 'Amber-listed: moderate conservation concern', G: 'Green-listed: lowest conservation concern' }[b.status];
+  const status = { R: 'Red-listed: highest conservation concern', A: 'Amber-listed: moderate conservation concern', G: 'Green-listed: lowest conservation concern', N: 'Not on the UK conservation lists: an introduced bird or a scarce visitor' }[b.status];
   const here = st.region ? `${{ 2: 'A good chance of seeing it', 1: 'Scarce or local' }[b.zones[st.region]] || 'Not usually found'} in ${Z[st.region].name}. ` : '';
   const p = b.photo;
-  $('pane').innerHTML = back + `<div class="top">${p ? `<div><img src="photos/${b.id}.jpg" alt="${esc(b.name)}"><small class="soft">Photo: <a href="${esc(p.url)}">${esc(p.by || 'Wikimedia Commons')}</a>, ${esc(p.lic)}</small></div>` : ''}<div><h2>${esc(b.name)}</h2><p class="soft"><i>${esc(b.latin)}</i></p><p>${esc(b.look)}</p><p>${b.cm} cm long, ${size(b.cm)}.</p>${b.mix ? `<p><b>Easy to confuse with:</b> ${esc(b.mix)}.</p>` : ''}</div></div>
+  $('pane').innerHTML = back + `<div class="top">${p ? `<div><img src="photos/${b.id}.webp" alt="${esc(b.name)}"><small class="soft">Photo: <a href="${esc(p.url)}">${esc(p.by || 'Wikimedia Commons')}</a>, ${esc(p.lic)}</small></div>` : ''}<div><h2>${esc(b.name)}</h2><p class="soft"><i>${esc(b.latin)}</i></p><p>${esc(b.look)}</p><p>${b.cm} cm long, ${size(b.cm)}.</p>${b.mix ? `<p><b>Easy to confuse with:</b> ${esc(b.mix)}.</p>` : ''}</div></div>
   <div class="sec how"><h3>How to find it</h3><p>${esc(b.how)}</p></div>
-  ${placesFor(b)}
+  ${placesFor(b) || `<div class="wide"><h3>Places to try</h3><p>${b.quiet ? 'Exact places are not listed for this bird, so that nests are left in peace. The regions and habitat below show the kind of place to look.' : 'It is too scarce to list places for it.'}</p></div>`}
   <div class="wide"><h3>Where to look</h3><p style="max-width:68ch">${esc(b.where)}</p><div class="duo">${habs.map(h => scene(h, b.spots.filter(s => s.startsWith(h + '.')).map(s => s.split('.')[1]), false)).join('')}</div></div>
   <div class="wide"><h3>When to look</h3><p>${esc(b.when)}.</p><p><b>Best time of day:</b> ${bestTime(b, st.home && inMonth(b) && { lat: latOf(st.home.y) * 180 / Math.PI, lon: lonOf(st.home.x) }).replace(/^./, c => c.toLowerCase())}${st.home && inMonth(b) && /\d/.test(bestTime(b, { lat: 54, lon: -2 })) ? (st.home.gps ? ' where you are' : ' at ' + esc(st.home.name)) : ''}.</p>${inMonth(b) ? '' : `<p><b>${MON[st.month - 1]} is not a good month to look.</b></p>`}<div class="months" role="img" aria-label="Present in ${b.months.map(m => MON[m - 1]).join(', ')}">${MON.map((m, i) => `<span class="${b.months.includes(i + 1) ? 'in' : ''}${st.month === i + 1 ? ' now' : ''}">${m[0]}</span>`).join('')}</div><p class="soft">Orange months are the ones to look in.${st.month ? ` ${MON[st.month - 1]} is outlined.` : ''}</p></div>
   ${lifeHTML(b)}
@@ -402,7 +402,7 @@ function drawMap(move = true) {
   });
   // Says what each marker is, so nobody takes the ringed place, or a bird's places, for their own position.
   const any = st.bird && Object.values(st.bird.zones), you = st.home ? `<span><i class="dot me"></i>${st.home.gps ? 'Your location' : `You (${esc(st.home.name)})`}</span>` : '';
-  $('key').innerHTML = st.bird ? `<b>${esc(st.bird.name)}</b>${any.includes(2) ? '<span><i style="background:var(--hot)"></i>Most likely regions</span>' : ''}${any.includes(1) ? '<span><i style="background:var(--warm)"></i>Scarce or local</span>' : ''}<span><i class="dot"></i>Places to look for it</span>${you}` : st.site ? `<b>${esc(st.site.name)}</b><span><i class="dot ring"></i>Selected place</span><span><i class="dot"></i>Other places nearby</span>${you}` : st.near ? `<b>Near ${esc(st.home.name)}</b>` : st.region ? `<b>${Z[st.region].name}</b>` : '<b>Tap a region or a place</b>';
+  $('key').innerHTML = st.bird ? `<b>${esc(st.bird.name)}</b>${any.includes(2) ? '<span><i style="background:var(--hot)"></i>Most likely regions</span>' : ''}${any.includes(1) ? '<span><i style="background:var(--warm)"></i>Scarce or local</span>' : ''}${placesFor(st.bird) ? '<span><i class="dot"></i>Places to look for it</span>' : ''}${you}` : st.site ? `<b>${esc(st.site.name)}</b><span><i class="dot ring"></i>Selected place</span><span><i class="dot"></i>Other places nearby</span>${you}` : st.near ? `<b>Near ${esc(st.home.name)}</b>` : st.region ? `<b>${Z[st.region].name}</b>` : '<b>Tap a region or a place</b>';
   if (!move) return drawPins();
   const S1 = st.site, seen = S1 && Math.abs(S1.x - view.x - view.w / 2) < view.w / 2 && Math.abs(S1.y - view.y - view.h / 2) < view.h / 2, wide = S1 && Math.max(6, (S1.around || 1) * 4);
   go(S1 ? around(S1.x, S1.y, seen ? Math.min(view.w, wide) : wide) : st.bird ? birdView(st.bird) : st.near ? around(st.home.x, st.home.y, st.home.gps ? 40 : 100) : st.region ? zoneView(Z[st.region]) : UK);
